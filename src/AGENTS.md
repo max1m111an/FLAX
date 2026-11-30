@@ -68,6 +68,7 @@ npm run lint:fix     # eslint с автоисправлением
 ```
 src/
 ├── AGENTS.md                # это руководство
+├── design.md                # дизайн-система и UI-спецификация (Single Source of Truth)
 ├── refact.md                # аудит и план рефакторинга
 ├── Main.tsx                 # точка входа: ThemeProvider + RouterProvider
 ├── vite-env.d.ts

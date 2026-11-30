@@ -4,6 +4,7 @@ import { AppTab } from "@/types/Tabs.ts";
 import { StatePayload } from "@/types/Payloads.ts";
 import { modelServiceRegistry } from "@/services/ModelServiceRegistry.ts";
 import { AutomatonModel } from "@/types/Automaton.ts";
+import { getNextStateLabel } from "@/utils/generateLabels.ts";
 
 
 export const useStateActions = () => {
@@ -56,13 +57,14 @@ export const useStateActions = () => {
             } as AutomatonModel,
         });
     };
+
     const addState = async (x: number, y: number) => {
         if (!currentTab || currentTab.type === "SETTINGS") return;
 
-        const nextIndex = currentTab.automaton.states.length;
+        const nextLabel = getNextStateLabel(currentTab.automaton.states);
         const payload: StatePayload = {
             type: currentTab.type,
-            label: `q${nextIndex}`,
+            label: nextLabel,
             x,
             y,
             isInitial: false,
@@ -84,6 +86,7 @@ export const useStateActions = () => {
             console.error("Ошибка при добавлении вершины:", error);
         }
     };
+
     const removeState = async (id: number) => {
         const connectedTransitions = currentTab.automaton.transitions.filter(
             (t) => t.from === id || t.to === id,
