@@ -12,6 +12,7 @@ import Mark from "@/assets/svg/Mark.svg?react";
 import { useStateActions } from "@/hooks/useStateAction.tsx";
 import { AppTab } from "@/types/Tabs.ts";
 import { useTransitionAction } from "@/hooks/useTransitionAction.tsx";
+import { TABLE_CONFIGS } from "@/widgets/Model/canvasConfig.tsx";
 
 
 export default function ModelCanvasWidget() {
@@ -51,7 +52,7 @@ export default function ModelCanvasWidget() {
             ...group[0],
             allSymbols: group.map((t) => {
                 if ("output" in t) {
-                    return `${t.symbol}⭢${t.output}`;
+                    return `${t.symbol}/${t.output}`;
                 }
                 return t.symbol;
             }),
@@ -239,7 +240,7 @@ export default function ModelCanvasWidget() {
                                 textX={ loop.textX }
                                 textY={ loop.textY }
                                 angle={ 0 }
-                                label={ edgeGroup.allSymbols.join("") }
+                                label={ edgeGroup.allSymbols.join(TABLE_CONFIGS[currentTab.type].separator) }
 
 
                                 activeControl={ currentTab.activeControl }
@@ -275,7 +276,7 @@ export default function ModelCanvasWidget() {
                             textX={ points.textX }
                             textY={ points.textY }
                             angle={ points.angle }
-                            label={ edgeGroup.allSymbols.join("") }
+                            label={ edgeGroup.allSymbols.join(TABLE_CONFIGS[currentTab.type].separator) }
                             activeControl={ currentTab.activeControl }
                             highlightStatus={ highlightStatus }
                             isSelected={ isSelected }
