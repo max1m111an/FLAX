@@ -89,7 +89,6 @@ src/
 │   ├── Tabs.ts              # вкладки
 │   ├── Testing.ts           # шаги прогона, трассы, результаты пакетного прогона
 │   └── api/                 # типы запросов/ответов Tauri-команд
-│       ├── common.ts        # ApiResponse<T>
 │       ├── fa.ts
 │       ├── mealy.ts
 │       └── jff.ts
@@ -177,7 +176,7 @@ src/
 | | `saveJFF({ automatonId, path })` | `save_file` |
 
 ### 6.2. `services/`
-- **`IAutomatonService<TAutomaton, TState, TTransition, TStatePayload, TRunResponse, TMultiRunResponse>`**:
+- **`IAutomatonService<TAutomaton, TState, TTransition, TStatePayload, TMultiRunResponse>`**:
   `createAutomaton(name)`, `deleteAutomaton(id)`, `addState(automatonId, payload)`,
   `updateState(automatonId, stateId, payload)`, `removeState(automatonId, stateId)`,
   `addTransition(automatonId, from, to, symbolStr)`, `removeTransition(automatonId, transitionId)`,
@@ -187,12 +186,12 @@ src/
 - **`mealyService`**. `addTransition` разбирает `symbolStr` на пары «вход/выход»:
   фрагменты через пробел, внутри фрагмента разделители `→ - , ;` или два символа подряд
   (`ab` = вход `a`, выход `b`); для каждой пары отдельный вызов команды. `runStr`
-  оборачивает ответ Мили в формат `traces` (одна трасса, `isFinal = status === 200`).
+  преобразует `MealyRunResult` в массив трасс (одна трасса, `isFinal = true`).
 - **`modelServiceRegistry.getService(type)`** возвращает сервис по `AutomatonType`
   (регистр не важен) и бросает ошибку, если тип не поддерживается. Новый тип
   регистрируется в объекте `services` и в `isSupportedType`.
-- **`jffService`**: `loadJff(params)`, `saveJff(params)`. Бросают ошибку при
-  `status !== 200`.
+- **`jffService`**: `loadJff(params)`, `saveJff(params)`. Ошибки `invoke`
+  пробрасываются вызывающему коду.
 - **`dirtyState`**: `markDirty(automatonId, modified)`, `isDirty(id)`,
   `subscribeDirty(listener)`, `getDirtySnapshot()` (для `useSyncExternalStore`),
   `stripDirtyStar(title)`.
@@ -233,15 +232,15 @@ src/
 
 ## 7. Типы и контракт с бэкендом
 
-### 7.1. Общий ответ
+### 7.1. Ответы команд
+Успешные команды возвращают результат напрямую: DTO, массив или `void`, без обёртки
+`{ status, message }`. Ошибки бэкенд возвращает как `Err(Response)`, поэтому `invoke`
+отклоняется объектом:
 ```ts
-type ApiResponse<T = Record<string, never>> = { status: number; message: string } & T;
+type Response = { status: number; message: string };
 ```
-Коды `status` задаёт бэкенд:
-- `200` — успех, цепочка принята или обработана полностью;
+`status` описывает ошибку:
 - `400` — ошибка ввода или некорректный автомат;
-- `401` — цепочка обработана частично;
-- `402` — цепочка отклонена;
 - `404` — автомат не найден (в командах прогона и генерации).
 
 ### 7.2. Модели (`types/Automaton.ts`)

@@ -39,7 +39,7 @@ export const TabsProvider = ({ children }: { children: ReactNode }) => {
 
             const response = await service.createAutomaton("Без названия");
 
-            const newTab = buildTab(response.automaton, model.icon, model.type);
+            const newTab = buildTab(response, model.icon, model.type);
 
             setTabs([ ...tabs, newTab ]);
 

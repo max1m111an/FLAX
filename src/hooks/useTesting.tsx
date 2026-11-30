@@ -220,7 +220,7 @@ export function useTesting () {
 
         try {
             const response = await service.runStr(currentTab.automaton.id, testLine);
-            const nextTraces = Array.isArray(response.traces) ? response.traces : [];
+            const nextTraces = Array.isArray(response) ? response : [];
             setTraces(nextTraces);
             applyHighlights(0, nextTraces);
         } catch {
