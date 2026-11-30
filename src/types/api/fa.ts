@@ -1,14 +1,13 @@
-import { ApiResponse } from "@/types/api/common.ts";
 import { FAAutomatonModel, StateFAModel, TransitionFAModel } from "@/types/Automaton.ts";
 import { LineTestFA, RunStepFA, Trace } from "@/types/Testing.ts";
 
-export type CreateFAResponse = ApiResponse<{ automaton: FAAutomatonModel }>;
+export type CreateFAResponse = FAAutomatonModel;
 
 export type CreateFARequest = {
     name: string;
 };
 
-export type DeleteFAResponse = ApiResponse;
+export type DeleteFAResponse = void;
 
 export type DeleteFARequest = {
     automatonId: number;
@@ -23,14 +22,14 @@ export type AddStateFARequest = {
     isFinal: boolean;
 }
 
-export type AddStateFAResponse = ApiResponse<{ state: StateFAModel }>;
+export type AddStateFAResponse = StateFAModel;
 
 export type RemoveStateFARequest = {
     automatonId: number;
     stateId: number;
 }
 
-export type RemoveStateFAResponse = ApiResponse;
+export type RemoveStateFAResponse = void;
 
 export type UpdateStateFARequest = {
     automatonId: number;
@@ -42,7 +41,7 @@ export type UpdateStateFARequest = {
     isFinal?: boolean;
 }
 
-export type UpdateStateFAResponse = ApiResponse<{ state: StateFAModel }>;
+export type UpdateStateFAResponse = StateFAModel;
 
 export type AddTransitFARequest = {
     automatonId: number;
@@ -51,7 +50,7 @@ export type AddTransitFARequest = {
     symbols: string[];
 }
 
-export type AddTransitFAResponse = ApiResponse<{ transition: TransitionFAModel[] }>;
+export type AddTransitFAResponse = TransitionFAModel[];
 
 export type UpdateTransitFARequest = {
     automatonId: number;
@@ -61,14 +60,14 @@ export type UpdateTransitFARequest = {
     newSymbol?: string;
 }
 
-export type UpdateTransitFAResponse = ApiResponse<{ transition: TransitionFAModel[] }>;
+export type UpdateTransitFAResponse = TransitionFAModel[];
 
 export type RemoveTransitFARequest = {
     automatonId: number;
     transitionId: number;
 }
 
-export type RemoveTransitFAResponse = ApiResponse;
+export type RemoveTransitFAResponse = void;
 
 
 export type RunStrFARequest = {
@@ -76,7 +75,7 @@ export type RunStrFARequest = {
     input: string;
 }
 
-export type RunStrFAResponse = ApiResponse<{ traces: Trace<RunStepFA>[] }>;
+export type RunStrFAResponse = Trace<RunStepFA>[];
 
 
 export type MultiRunStrFARequest = {
@@ -84,10 +83,10 @@ export type MultiRunStrFARequest = {
     inputs: string[];
 }
 
-export type MultiRunStrFAResponse = ApiResponse<{ traces: LineTestFA[] }>;
+export type MultiRunStrFAResponse = LineTestFA[];
 
 export type GenerateInputsRequest = {
     automatonId: number;
 }
 
-export type GenerateInputsResponse = ApiResponse<{ inputs: string[] }>;
+export type GenerateInputsResponse = string[];

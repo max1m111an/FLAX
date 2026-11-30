@@ -4,7 +4,6 @@
 use std::collections::HashSet;
 
 use serde::{Deserialize, Serialize};
-use tauri::http::StatusCode;
 
 /// Символ эпсилон-перехода. Никогда не входит во входной алфавит.
 pub const EPSILON: char = '$';
@@ -84,55 +83,20 @@ impl AutomatonData {
     }
 }
 
-#[derive(Debug, Clone, Serialize)]
-pub struct OperationResult {
-    #[serde(with = "http_serde::status_code")]
-    pub status: StatusCode,
+/// Ошибка команды: числовой код и сообщение. Все неуспешные команды
+/// возвращают её как `Err`, поэтому `invoke` отклоняется с этим объектом.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Response {
+    pub status: u32,
     pub message: String,
-    pub automaton: Option<AutomatonData>,
 }
 
-/// Результат разбора файла: признак автомата и общие данные.
-#[derive(Debug, Clone)]
+/// Результат загрузки файла: признак автомата и загруженные данные.
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct LoadedFile {
     pub isAutomaton: bool,
     pub data: AutomatonData,
-}
-
-/// Ответ команды загрузки файла. Содержит и признак типа, и данные объекта.
-#[derive(Debug, Clone, Serialize)]
-#[allow(non_snake_case)]
-pub struct LoadResult {
-    #[serde(with = "http_serde::status_code")]
-    pub status: StatusCode,
-    pub message: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub isAutomaton: Option<bool>,
-    pub data: Option<AutomatonData>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct StatusResult {
-    #[serde(with = "http_serde::status_code")]
-    pub status: StatusCode,
-    pub message: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct StateResult {
-    #[serde(with = "http_serde::status_code")]
-    pub status: StatusCode,
-    pub message: String,
-    pub state: Option<StateData>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct TransitionResult {
-    #[serde(with = "http_serde::status_code")]
-    pub status: StatusCode,
-    pub message: String,
-    pub transition: Vec<TransitionData>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -149,14 +113,6 @@ pub struct Trace {
     pub isFinal: bool,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct RunResult {
-    #[serde(with = "http_serde::status_code")]
-    pub status: StatusCode,
-    pub message: String,
-    pub traces: Vec<Trace>,
-}
-
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MealyRunStep {
     pub from: i32,
@@ -167,9 +123,6 @@ pub struct MealyRunStep {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MealyRunResult {
-    #[serde(with = "http_serde::status_code")]
-    pub status: StatusCode,
-    pub message: String,
     pub output: String,
     pub steps: Vec<MealyRunStep>,
 }
@@ -184,14 +137,6 @@ pub struct MealyLineTest {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct MealyMultiRunResult {
-    #[serde(with = "http_serde::status_code")]
-    pub status: StatusCode,
-    pub message: String,
-    pub results: Vec<MealyLineTest>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct LineTest {
     pub line: String,
@@ -199,18 +144,3 @@ pub struct LineTest {
     pub correctSymbols: usize,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct MultiRunResult {
-    #[serde(with = "http_serde::status_code")]
-    pub status: StatusCode,
-    pub message: String,
-    pub traces: Vec<LineTest>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct GenerateInputsResult {
-    #[serde(with = "http_serde::status_code")]
-    pub status: StatusCode,
-    pub message: String,
-    pub inputs: Vec<String>,
-}

@@ -1,12 +1,11 @@
-import { ApiResponse } from "@/types/api/common.ts";
 import { MealyAutomatonModel, StateMealyModel, TransitionMealyModel } from "@/types/Automaton.ts";
 import { LineTestMealy, RunStepMealy, Trace } from "@/types/Testing.ts";
 
-export type CreateMealyResponse = ApiResponse<{ automaton: MealyAutomatonModel }>;
+export type CreateMealyResponse = MealyAutomatonModel;
 export type CreateMealyRequest = {
     name: string;
 };
-export type DeleteMealyResponse = ApiResponse;
+export type DeleteMealyResponse = void;
 export type DeleteMealyRequest = {
     automatonId: number;
 };
@@ -18,7 +17,7 @@ export type AddStateMealyRequest = {
     isInitial: boolean;
 };
 
-export type AddStateMealyResponse = ApiResponse<{ state: StateMealyModel }>;
+export type AddStateMealyResponse = StateMealyModel;
 
 export type UpdateStateMealyRequest = {
     automatonId: number;
@@ -29,14 +28,14 @@ export type UpdateStateMealyRequest = {
     isInitial?: boolean;
 };
 
-export type UpdateStateMealyResponse = ApiResponse<{ state: StateMealyModel }>;
+export type UpdateStateMealyResponse = StateMealyModel;
 
 export type RemoveStateMealyRequest = {
     automatonId: number;
     stateId: number;
 };
 
-export type RemoveStateMealyResponse = ApiResponse;
+export type RemoveStateMealyResponse = void;
 
 export type AddTransitMealyRequest = {
     automatonId: number;
@@ -46,7 +45,7 @@ export type AddTransitMealyRequest = {
     output: string;
 };
 
-export type AddTransitMealyResponse = ApiResponse<{ transition: TransitionMealyModel[] }>;
+export type AddTransitMealyResponse = TransitionMealyModel[];
 
 export type UpdateTransitMealyRequest = {
     automatonId: number;
@@ -57,14 +56,14 @@ export type UpdateTransitMealyRequest = {
     newTo?: number;
 };
 
-export type UpdateTransitMealyResponse = ApiResponse<{ transition: TransitionMealyModel[] }>;
+export type UpdateTransitMealyResponse = TransitionMealyModel[];
 
 export type RemoveTransitMealyRequest = {
     automatonId: number;
     transitionId: number;
 };
 
-export type RemoveTransitMealyResponse = ApiResponse;
+export type RemoveTransitMealyResponse = void;
 
 
 export type RunStrMealyRequest = {
@@ -72,20 +71,16 @@ export type RunStrMealyRequest = {
     input: string;
 }
 
-export type RunStrMealyResponse = ApiResponse<{
+export type RunStrMealyResponse = {
     output: string;
     steps: RunStepMealy[];
-}>;
+};
 
-export type RunStrMealyTracesResponse = ApiResponse<{
-    traces: Trace<RunStepMealy>[];
-}>;
+export type RunStrMealyTracesResponse = Trace<RunStepMealy>[];
 
 export type MultiRunStrMealyRequest = {
     automatonId: number;
     inputs: string[];
 }
 
-export type MultiRunStrMealyResponse = ApiResponse<{
-    results: LineTestMealy[];
-}>;
+export type MultiRunStrMealyResponse = LineTestMealy[];

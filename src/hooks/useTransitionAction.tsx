@@ -34,7 +34,7 @@ export const useTransitionAction = () => {
                 ...currentTab,
                 automaton: {
                     ...currentTab.automaton,
-                    transitions: [ ...currentTab.automaton.transitions, ...response.transition ],
+                    transitions: [ ...currentTab.automaton.transitions, ...response ],
                 },
             };
             updateTab(newTabData);

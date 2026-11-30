@@ -14,12 +14,11 @@ export const mealyService: IAutomatonService<
     StateMealyModel,
     TransitionMealyModel,
     MealyStatePayload,
-    RunStrMealyTracesResponse,
     MultiRunStrMealyResponse
 > = {
     async createAutomaton (name: string) {
         const response = await call("mealy_create_new", { name });
-        markDirty(response.automaton.id, true);
+        markDirty(response.id, true);
         return response;
     },
 
@@ -83,12 +82,12 @@ export const mealyService: IAutomatonService<
                     input,
                     output,
                 });
-                newTransitions.push(...response.transition);
+                newTransitions.push(...response);
             }
         }
 
         markDirty(automatonId, true);
-        return { status: 200, message: "OK", transition: newTransitions };
+        return newTransitions;
     },
 
     async removeTransition (automatonId: number, transitionId: number) {
@@ -98,11 +97,7 @@ export const mealyService: IAutomatonService<
 
     async runStr (automatonId: number, input: string): Promise<RunStrMealyTracesResponse> {
         const response = await call("mealy_run_str", { automatonId, input });
-        return {
-            status: response.status,
-            message: response.message,
-            traces: [ { steps: response.steps, isFinal: response.status === 200 } ],
-        };
+        return [ { steps: response.steps, isFinal: true } ];
     },
 
     async runMultipleStr (automatonId: number, inputs: string[]) {

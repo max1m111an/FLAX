@@ -41,7 +41,7 @@ export default function MultiTesting() {
                 ...currentTab,
                 testMode: "solo",
                 pendingTestLine: line,
-                pendingTraces: response.traces,
+                pendingTraces: response,
             });
         } catch (error) {
             console.error("Ошибка при запуске пошагового теста:", error);
@@ -52,7 +52,7 @@ export default function MultiTesting() {
         setIsLoading(true);
         try {
             const response = await service.runMultipleStr(currentTab.id, testLine?.split(/\r?\n/) || []);
-            setTraces(response.traces || (response as any).results);
+            setTraces(response);
             setIsPlay(true);
         } catch (error) {
             console.error("Ошибка при запуске мульти-теста:", error);
@@ -65,7 +65,7 @@ export default function MultiTesting() {
     const handleGenerate = async () => {
         try {
             const response = await service.generateTestInputs(currentTab.id);
-            setTestInput(response.inputs.join("\n"));
+            setTestInput(response.join("\n"));
         } catch (error) {
             console.error("Ошибка при генерации тестовых входов:", error);
         }

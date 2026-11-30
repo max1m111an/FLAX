@@ -1,24 +1,23 @@
-import { ApiResponse } from "@/types/api/common.ts";
+import { Trace } from "@/types/Testing.ts";
 
 export interface IAutomatonService<
     TAutomaton,
     TState,
     TTransition,
     TStatePayload,
-    TRunResponse,
     TMultiRunResponse
 > {
-    createAutomaton(name: string): Promise<ApiResponse<{ automaton: TAutomaton }>>;
+    createAutomaton(name: string): Promise<TAutomaton>;
     deleteAutomaton(id: number): Promise<void>;
 
-    addState(automatonId: number, payload: TStatePayload): Promise<ApiResponse<{ state: TState }>>;
-    updateState(automatonId: number, stateId: number, payload: Partial<TStatePayload>): Promise<ApiResponse<{ state: TState }>>;
+    addState(automatonId: number, payload: TStatePayload): Promise<TState>;
+    updateState(automatonId: number, stateId: number, payload: Partial<TStatePayload>): Promise<TState>;
     removeState(automatonId: number, stateId: number): Promise<void>;
 
-    addTransition(automatonId: number, from: number, to: number, symbolStr: string): Promise<ApiResponse<{ transition: TTransition[] }>>;
+    addTransition(automatonId: number, from: number, to: number, symbolStr: string): Promise<TTransition[]>;
     removeTransition(automatonId: number, transitionId: number): Promise<void>;
 
-    runStr(automatonId: number, input: string): Promise<TRunResponse>;
+    runStr(automatonId: number, input: string): Promise<Trace[]>;
     runMultipleStr(automatonId: number, inputs: string[]): Promise<TMultiRunResponse>;
-    generateTestInputs(automatonId: number): Promise<ApiResponse<{ inputs: string[] }>>;
+    generateTestInputs(automatonId: number): Promise<string[]>;
 }

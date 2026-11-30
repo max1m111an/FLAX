@@ -78,7 +78,7 @@ export const useStateActions = () => {
                 ...currentTab,
                 automaton: {
                     ...currentTab.automaton,
-                    states: [ ...currentTab.automaton.states, response.state ],
+                    states: [ ...currentTab.automaton.states, response ],
                 },
             };
             updateTab(newTabData);
@@ -127,7 +127,7 @@ export const useStateActions = () => {
                 automaton: {
                     ...currentTab.automaton,
                     states: currentTab.automaton.states.map((s) =>
-                        s.id === stateId ? response.state : s,
+                        s.id === stateId ? response : s,
                     ),
                 },
             };
@@ -157,7 +157,7 @@ export const useStateActions = () => {
                 automaton: {
                     ...currentTab.automaton,
                     states: currentTab.automaton.states.map((state) =>
-                        state.id === id ? response.state : state,
+                        state.id === id ? response : state,
                     ),
                 },
             };
@@ -204,7 +204,7 @@ export const useStateActions = () => {
                     ...currentTab.automaton,
                     states: currentTab.automaton.states.map((s) => {
                         if (s.id === stateId) {
-                            return response.state;
+                            return response;
                         }
 
                         else if (oldInitialStateId !== undefined && s.id === oldInitialStateId) {

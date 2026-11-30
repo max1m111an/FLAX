@@ -1,13 +1,12 @@
 use std::collections::HashSet;
 
-use tauri::{State, http::StatusCode};
+use tauri::State;
 
 use crate::core::api::{check_automaton_mealy_multi_run, check_automaton_mealy_run, generate_id};
 use crate::core::automaton::AutomatonStore;
 use crate::core::types::{
-    AutomatonData, AutomatonType, GenerateInputsResult, MealyLineTest, MealyMultiRunResult,
-    MealyRunResult, OperationResult, StateData, StateResult, StatusResult, TransitionData,
-    TransitionResult,
+    AutomatonData, AutomatonType, MealyLineTest, MealyRunResult, Response, StateData,
+    TransitionData,
 };
 use crate::fa::types::EPSILON;
 use crate::mealy::types::MealyBuilder;
@@ -17,20 +16,15 @@ use crate::mealy::types::MealyBuilder;
 ///
 /// Вынесена отдельно от Tauri-команды, чтобы тестироваться без `tauri::State`
 /// (то же соглашение, что `data_to_fa` / `test_line` в `fa`).
-pub(crate) fn create_new_mealy(state: &AutomatonStore, name: Option<String>) -> OperationResult {
+pub(crate) fn create_new_mealy(state: &AutomatonStore, name: Option<String>) -> AutomatonData {
     let created = state.create(name.unwrap_or_else(|| "Мили".to_string()), "q0");
-    let entry = state
+    state
         .modify(created.id, |entry| {
             entry.automatonType = AutomatonType::MEALY;
             entry.states[0].isFinal = None;
             entry.clone()
         })
-        .unwrap_or(created);
-    OperationResult {
-        status: StatusCode::OK,
-        message: "Автомат Мили создан".to_string(),
-        automaton: Some(entry),
-    }
+        .unwrap_or(created)
 }
 
 /// Добавляет в запись один переход машины Мили `from --input/output--> to`.
@@ -181,60 +175,32 @@ pub(crate) fn data_to_mm(
 }
 
 /// Прогоняет цепочку на машине Мили. У машины Мили нет допускающих состояний:
-/// она либо обрабатывает весь вход (статус `200` с полученным выходом), либо
-/// останавливается на первой паре `(state, input)` без перехода (`401`, если
-/// часть символов обработана, `402`, если ни одного).
-pub(crate) fn run_mealy(entry: &AutomatonData, input: &str) -> MealyRunResult {
+/// она либо обрабатывает весь вход, либо останавливается на первой паре
+/// `(state, input)` без перехода. Факт полной обработки отражается в длине
+/// `steps` и выходной строке.
+pub(crate) fn run_mealy(entry: &AutomatonData, input: &str) -> Result<MealyRunResult, Response> {
     let mm = match data_to_mm(&entry.states, &entry.transitions) {
         Ok(mm) => mm,
         Err(err) => {
-            return MealyRunResult {
-                status: StatusCode::BAD_REQUEST,
+            return Err(Response {
+                status: 400,
                 message: format!("Некорректный автомат: {}", err),
-                output: String::new(),
-                steps: Vec::new(),
-            };
+            });
         }
     };
 
     let chars: Vec<char> = input.chars().collect();
     let (steps, output) = mm.run(&chars);
-    let processed = steps.len();
-    let total = chars.len();
 
-    let (status, message) = if processed == total {
-        (
-            StatusCode::OK,
-            format!("Цепочка '{}' обработана, выход '{}'", input, output),
-        )
-    } else if processed > 0 {
-        (
-            StatusCode::UNAUTHORIZED,
-            format!(
-                "Цепочка '{}' обработана частично (обработано {} из {} символов)",
-                input, processed, total
-            ),
-        )
-    } else {
-        (
-            StatusCode::PAYMENT_REQUIRED,
-            format!("Цепочка '{}' не обработана", input),
-        )
-    };
-
-    MealyRunResult {
-        status,
-        message,
-        output,
-        steps,
-    }
+    Ok(MealyRunResult { output, steps })
 }
 
 /// Прогоняет несколько цепочек на машине Мили и возвращает по одной записи на
-/// строку без трасс шагов. Частичный прогон отражается через `isComplete`, а не
-/// статусом строки: статус запроса — `200` для корректной машины и `400`, если
-/// сама машина некорректна.
-pub(crate) fn multi_run_mealy(entry: &AutomatonData, inputs: &[String]) -> MealyMultiRunResult {
+/// строку без трасс шагов. Частичный прогон отражается через `isComplete`.
+pub(crate) fn multi_run_mealy(
+    entry: &AutomatonData,
+    inputs: &[String],
+) -> Result<Vec<MealyLineTest>, Response> {
     match crate::core::api::multi_run_automaton(entry, inputs, data_to_mm, |mm, line| {
         let chars: Vec<char> = line.chars().collect();
         let (steps, output) = mm.run(&chars);
@@ -244,22 +210,17 @@ pub(crate) fn multi_run_mealy(entry: &AutomatonData, inputs: &[String]) -> Mealy
             isComplete: steps.len() == chars.len(),
         }
     }) {
-        Ok(results) => MealyMultiRunResult {
-            status: StatusCode::OK,
-            message: String::new(),
-            results,
-        },
-        Err(err) => MealyMultiRunResult {
-            status: StatusCode::BAD_REQUEST,
+        Ok(results) => Ok(results),
+        Err(err) => Err(Response {
+            status: 400,
             message: format!("Некорректный автомат: {}", err),
-            results: Vec::new(),
-        },
+        }),
     }
 }
 
 /// Создаёт новую машину Мили с единственным начальным состоянием `q0`.
 #[tauri::command]
-pub fn mealy_create_new(state: State<'_, AutomatonStore>, name: Option<String>) -> OperationResult {
+pub fn mealy_create_new(state: State<'_, AutomatonStore>, name: Option<String>) -> AutomatonData {
     create_new_mealy(&state, name)
 }
 
@@ -273,7 +234,7 @@ pub fn mealy_add_state(
     x: Option<f32>,
     y: Option<f32>,
     is_initial: Option<bool>,
-) -> StateResult {
+) -> Result<StateData, Response> {
     crate::fa::api::fa_add_state(state, automaton_id, label, x, y, is_initial, None)
 }
 
@@ -288,7 +249,7 @@ pub fn mealy_update_state(
     x: Option<f32>,
     y: Option<f32>,
     is_initial: Option<bool>,
-) -> StateResult {
+) -> Result<StateData, Response> {
     crate::fa::api::fa_update_state(state, automaton_id, state_id, label, x, y, is_initial, None)
 }
 
@@ -299,7 +260,7 @@ pub fn mealy_remove_state(
     state: State<'_, AutomatonStore>,
     automaton_id: i32,
     state_id: i32,
-) -> StatusResult {
+) -> Result<(), Response> {
     crate::fa::api::fa_remove_state(state, automaton_id, state_id)
 }
 
@@ -312,28 +273,19 @@ pub fn mealy_add_transition(
     to: i32,
     input: char,
     output: char,
-) -> TransitionResult {
+) -> Result<Vec<TransitionData>, Response> {
     match state.modify(automaton_id, |entry| {
         add_mealy_transition(entry, from, to, input, output)
     }) {
-        Some(Ok(created)) => TransitionResult {
-            status: StatusCode::OK,
-            message: format!(
-                "Переход {} -{}-> {} (выход '{}') добавлен",
-                from, input, to, output
-            ),
-            transition: vec![created],
-        },
-        Some(Err(message)) => TransitionResult {
-            status: StatusCode::BAD_REQUEST,
+        Some(Ok(created)) => Ok(vec![created]),
+        Some(Err(message)) => Err(Response {
+            status: 400,
             message,
-            transition: vec![],
-        },
-        None => TransitionResult {
-            status: StatusCode::NOT_FOUND,
+        }),
+        None => Err(Response {
+            status: 404,
             message: format!("Автомат с id {} не найден", automaton_id),
-            transition: vec![],
-        },
+        }),
     }
 }
 
@@ -344,25 +296,19 @@ pub fn mealy_update_transition(
     transition_id: i32,
     input: Option<char>,
     output: Option<char>,
-) -> TransitionResult {
+) -> Result<Vec<TransitionData>, Response> {
     match state.modify(automaton_id, |entry| {
         update_mealy_transition(entry, transition_id, input, output)
     }) {
-        Some(Ok(updated)) => TransitionResult {
-            status: StatusCode::OK,
-            message: format!("Переход {} обновлён", transition_id),
-            transition: vec![updated],
-        },
-        Some(Err(message)) => TransitionResult {
-            status: StatusCode::BAD_REQUEST,
+        Some(Ok(updated)) => Ok(vec![updated]),
+        Some(Err(message)) => Err(Response {
+            status: 400,
             message,
-            transition: vec![],
-        },
-        None => TransitionResult {
-            status: StatusCode::NOT_FOUND,
+        }),
+        None => Err(Response {
+            status: 404,
             message: format!("Автомат с id {} не найден", automaton_id),
-            transition: vec![],
-        },
+        }),
     }
 }
 
@@ -371,22 +317,19 @@ pub fn mealy_remove_transition(
     state: State<'_, AutomatonStore>,
     automaton_id: i32,
     transition_id: i32,
-) -> StatusResult {
+) -> Result<(), Response> {
     match state.modify(automaton_id, |entry| {
         remove_mealy_transition(entry, transition_id)
     }) {
-        Some(Ok(())) => StatusResult {
-            status: StatusCode::OK,
-            message: format!("Удалён переход {}", transition_id),
-        },
-        Some(Err(message)) => StatusResult {
-            status: StatusCode::BAD_REQUEST,
+        Some(Ok(())) => Ok(()),
+        Some(Err(message)) => Err(Response {
+            status: 400,
             message,
-        },
-        None => StatusResult {
-            status: StatusCode::NOT_FOUND,
+        }),
+        None => Err(Response {
+            status: 404,
             message: format!("Автомат с id {} не найден", automaton_id),
-        },
+        }),
     }
 }
 
@@ -395,11 +338,8 @@ pub fn mealy_run_str(
     state: State<'_, AutomatonStore>,
     automaton_id: i32,
     input: String,
-) -> MealyRunResult {
-    let entry = match check_automaton_mealy_run(state.inner(), automaton_id) {
-        Ok(e) => e,
-        Err(e) => return e,
-    };
+) -> Result<MealyRunResult, Response> {
+    let entry = check_automaton_mealy_run(state.inner(), automaton_id)?;
 
     run_mealy(&entry, &input)
 }
@@ -412,11 +352,8 @@ pub fn mealy_multi_run(
     state: State<'_, AutomatonStore>,
     automaton_id: i32,
     inputs: Vec<String>,
-) -> MealyMultiRunResult {
-    let entry = match check_automaton_mealy_multi_run(state.inner(), automaton_id) {
-        Ok(e) => e,
-        Err(e) => return e,
-    };
+) -> Result<Vec<MealyLineTest>, Response> {
+    let entry = check_automaton_mealy_multi_run(state.inner(), automaton_id)?;
 
     multi_run_mealy(&entry, &inputs)
 }
@@ -428,14 +365,17 @@ pub fn mealy_multi_run(
 pub fn mealy_generate_inputs(
     state: State<'_, AutomatonStore>,
     automaton_id: i32,
-) -> GenerateInputsResult {
+) -> Result<Vec<String>, Response> {
     crate::core::api::gen_multi_run_for_output(state.inner(), automaton_id)
 }
 
 /// Удаляет машину Мили из хранилища. Делегирует в `core::api::remove_automaton`:
 /// хранилище общее для FA и MM.
 #[tauri::command]
-pub fn mealy_remove_automaton(state: State<'_, AutomatonStore>, automaton_id: i32) -> StatusResult {
+pub fn mealy_remove_automaton(
+    state: State<'_, AutomatonStore>,
+    automaton_id: i32,
+) -> Result<(), Response> {
     crate::core::api::remove_automaton(state, automaton_id)
 }
 

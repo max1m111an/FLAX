@@ -4,7 +4,7 @@ import { markDirty } from "@/services/dirtyState.ts";
 import { IAutomatonService } from "@/services/IAutomatonService.ts";
 import { StatePayload } from "@/types/Payloads.ts";
 import { AutomatonModel, StateModel, TransitionModel } from "@/types/Automaton.ts";
-import { MultiRunStrFAResponse, RunStrFAResponse } from "@/types/api/fa.ts";
+import { MultiRunStrFAResponse } from "@/types/api/fa.ts";
 
 /**
  * Сервис для работы с конечными автоматами (FA).
@@ -15,12 +15,11 @@ export const faService: IAutomatonService<
     StateModel,
     TransitionModel,
     StatePayload,
-    RunStrFAResponse,
     MultiRunStrFAResponse
 > = {
     async createAutomaton (name: string) {
         const response = await call("fa_create_new", { name });
-        markDirty(response.automaton.id, true);
+        markDirty(response.id, true);
         return response;
     },
 
