@@ -1,5 +1,4 @@
 import { useCurrentTab, useTabs } from "@/context/TabsContext.tsx";
-import { useSnackbar } from "@/context/SnackbarContext.tsx";
 import { modelServiceRegistry } from "@/services/ModelServiceRegistry.ts";
 import { AppTab } from "@/types/Tabs.ts";
 import { AutomatonModel } from "@/types/Automaton.ts";
@@ -7,17 +6,9 @@ import { AutomatonModel } from "@/types/Automaton.ts";
 export const useTransitionAction = () => {
     const currentTab = useCurrentTab();
     const { updateTab } = useTabs();
-    const { showSnackbar } = useSnackbar();
 
     const service = modelServiceRegistry.getService(currentTab.type);
 
-    if (!service) {
-        showSnackbar("error",`API сервис для автомата типа ${currentTab.type} не найден`);
-        return {
-            removeTransition: async () => {},
-            addTransition: async () => {},
-        };
-    }
     const addTransition = async (startState: number, endState: number, symbolStr: string) => {
         try {
             const response = await service.addTransition(currentTab.id, startState, endState, symbolStr);

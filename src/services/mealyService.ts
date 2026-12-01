@@ -90,8 +90,8 @@ export const mealyService: IAutomatonService<
         return newTransitions;
     },
 
-    async removeTransition (automatonId: number, transitionId: number[]) {
-        await call("mealy_remove_transition", { automatonId, transitionId });
+    async removeTransition (automatonId: number, transitionsId: number[]) {
+        await call("mealy_remove_transition", { automatonId, transitionsId });
         markDirty(automatonId, true);
     },
 

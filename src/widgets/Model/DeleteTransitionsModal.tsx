@@ -8,8 +8,7 @@ interface DeleteTransitionsModalProps<T extends TransitionModel> {
     transitions: T[];
     formatTransition: (transition: T) => string;
     onClose: () => void;
-    onDeleteOne: (id: number) => void;
-    onDeleteAll: (ids: number[]) => void;
+    onDelete: (id: number[]) => void;
 }
 
 export function DeleteTransitionsModal<T extends TransitionModel>({
@@ -17,18 +16,17 @@ export function DeleteTransitionsModal<T extends TransitionModel>({
     transitions,
     formatTransition,
     onClose,
-    onDeleteOne,
-    onDeleteAll,
+    onDelete,
 }: DeleteTransitionsModalProps<T>) {
     const handleDeleteOne = (id: number) => {
-        onDeleteOne(id);
+        onDelete([ id ]);
         if (transitions.length <= 1) {
             onClose();
         }
     };
 
     const handleDeleteAll = () => {
-        onDeleteAll(transitions.map((t) => t.id));
+        onDelete(transitions.map((t) => t.id));
         onClose();
     };
 
