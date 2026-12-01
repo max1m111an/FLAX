@@ -43,22 +43,11 @@ export const useTransitionAction = () => {
         }
     };
 
-    const removeTransition = async (id: number) => {
-        const targetTransition = currentTab.automaton.transitions.find((t) => t.id === id);
-        if (!targetTransition) return;
-
-        const transitionsToDelete = currentTab.automaton.transitions.filter(
-            (t) => t.from === targetTransition.from && t.to === targetTransition.to,
-        );
+    const removeTransitionsByIds = async (idsToDelete: number[]) => {
+        if (idsToDelete.length === 0) return;
 
         try {
-            await Promise.all(
-                transitionsToDelete.map((t) =>
-                    service.removeTransition(currentTab.id, t.id),
-                ),
-            );
-
-            const idsToDelete = transitionsToDelete.map((t) => t.id);
+            await service.removeTransition(currentTab.id, idsToDelete);
             const newTabData = {
                 ...currentTab,
                 automaton: {
@@ -74,5 +63,16 @@ export const useTransitionAction = () => {
             console.error("Ошибка при удалении ребра:", error);
         }
     };
-    return { addTransition, removeTransition };
+
+    const removeTransition = async (id: number) => {
+        const target = currentTab.automaton.transitions.find((t) => t.id === id);
+        if (!target) return;
+
+        const groupIds = currentTab.automaton.transitions
+            .filter((t) => t.from === target.from && t.to === target.to)
+            .map((t) => t.id);
+
+        await removeTransitionsByIds(groupIds);
+    };
+    return { addTransition, removeTransition, removeTransitionsByIds };
 };

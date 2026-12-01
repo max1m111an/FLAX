@@ -3,7 +3,7 @@ import React, { useCallback, useMemo, useRef, useState } from "react";
 import Transition from "@/components/Edge/Transition.tsx";
 import calculatePoints, { buildSelfLoop } from "@/utils/calculatePoints.ts";
 import { Textfield } from "@/components/ui/Textfield/Textfield.tsx";
-import styles from "@/scenes/ModelScene.module.scss";
+import styles from "./ModelCanvasWidget.module.scss";
 import { useCurrentTab } from "@/context/TabsContext.tsx";
 import { TransitionModel } from "@/types/Automaton.ts";
 import { NODE_RADIUS, NODE_SIZE } from "@/configs/CanvasConst.ts";
@@ -13,11 +13,13 @@ import { useStateActions } from "@/hooks/useStateAction.tsx";
 import { AppTab } from "@/types/Tabs.ts";
 import { useTransitionAction } from "@/hooks/useTransitionAction.tsx";
 import { TABLE_CONFIGS } from "@/widgets/Model/canvasConfig.tsx";
+import { DeleteTransitionsModal } from "@/widgets/Model/DeleteTransitionsModal.tsx";
 
 
 export default function ModelCanvasWidget() {
     const currentTab: AppTab | undefined = useCurrentTab();
-
+    const [ openModal, setOpenModal ] = useState<boolean>(false);
+    const [ targetTransitionsPair, setTargetTransitionsPair ] = useState<{ from: number; to: number } | null>(null);
     const [ tempEdge, setTempEdge ] = useState<{
         from: { x: number; y: number };
         to: { x: number; y: number };
@@ -36,7 +38,18 @@ export default function ModelCanvasWidget() {
 
     const getCanvasRect = useCallback((): DOMRect => canvasRef.current!.getBoundingClientRect(), []);
 
+    const handleModalClose = useCallback(() => {
+        setOpenModal(false);
+    }, []);
+
     const transitions = currentTab?.type !== "SETTINGS" ? currentTab?.automaton.transitions : undefined;
+
+    const modalTransitions = useMemo(() => {
+        if (!targetTransitionsPair || !transitions) return [];
+        return transitions.filter(
+            (t) => t.from === targetTransitionsPair.from && t.to === targetTransitionsPair.to,
+        );
+    }, [ targetTransitionsPair, transitions ]);
 
     const { groupedTransitions, directedKeys } = useMemo(() => {
         if (!transitions) return { groupedTransitions: [], directedKeys: new Set<string>() };
@@ -153,12 +166,16 @@ export default function ModelCanvasWidget() {
             ),
         });
     };
+
     const handleRightClickTransition = (e: React.MouseEvent, transitionid: number) => {
         e.preventDefault();
         e.stopPropagation();
         const clickedTransition = currentTab.automaton.transitions.find((transition) => transition.id === transitionid);
-
         if (!clickedTransition) return;
+
+        const samePairTransitions = currentTab.automaton.transitions.filter(
+            (t) => t.from === clickedTransition.from && t.to === clickedTransition.to,
+        );
 
         setMenuState({
             visible: true,
@@ -166,7 +183,16 @@ export default function ModelCanvasWidget() {
             y: e.pageY,
             content: (
                 <>
-                    <ContextMenuItem onClick={ () => removeTransition(clickedTransition.id) } isRed={ true }>
+                    <ContextMenuItem
+                        onClick={ () => {
+                            if (samePairTransitions.length === 1) {
+                                removeTransition(clickedTransition.id);
+                            } else {
+                                setTargetTransitionsPair({ from: clickedTransition.from, to: clickedTransition.to });
+                                setOpenModal(true);
+                            }
+                        } }
+                        isRed={ true }>
                         Удалить
                     </ContextMenuItem>
                 </>
@@ -387,6 +413,13 @@ export default function ModelCanvasWidget() {
                     />
                 );
             })())}
+            <DeleteTransitionsModal
+                isOpen={ openModal }
+                transitions={ modalTransitions }
+                onClose={ handleModalClose }
+                onDeleteOne={ removeTransition }
+                onDeleteAll={ (ids) => ids.forEach((id) => removeTransition(id)) }
+            />
         </div>
     );
 }

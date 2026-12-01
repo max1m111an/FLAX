@@ -64,7 +64,7 @@ export type UpdateTransitFAResponse = TransitionFAModel[];
 
 export type RemoveTransitFARequest = {
     automatonId: number;
-    transitionId: number;
+    transitionId: number[];
 }
 
 export type RemoveTransitFAResponse = void;

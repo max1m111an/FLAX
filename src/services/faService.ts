@@ -99,7 +99,7 @@ export const faService: IAutomatonService<
         return response;
     },
 
-    async removeTransition (automatonId: number, transitionId: number) {
+    async removeTransition (automatonId: number, transitionId: number[]) {
         await call("fa_remove_transition", { automatonId, transitionId });
         markDirty(automatonId, true);
     },

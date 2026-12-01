@@ -93,12 +93,7 @@ export const useStateActions = () => {
         );
 
         try {
-            await Promise.all(
-                connectedTransitions.map((t) =>
-                    service.removeTransition(currentTab.id, t.id),
-                ),
-            );
-
+            await service.removeTransition(currentTab.id, connectedTransitions.map((t) => t.id));
             await service.removeState(currentTab.id, id);
             const connectedIds: number[] = connectedTransitions.map((t) => t.id);
             const newTabData = {

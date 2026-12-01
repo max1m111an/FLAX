@@ -60,7 +60,7 @@ export type UpdateTransitMealyResponse = TransitionMealyModel[];
 
 export type RemoveTransitMealyRequest = {
     automatonId: number;
-    transitionId: number;
+    transitionId: number[];
 };
 
 export type RemoveTransitMealyResponse = void;

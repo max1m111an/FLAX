@@ -15,7 +15,7 @@ export interface IAutomatonService<
     removeState(automatonId: number, stateId: number): Promise<void>;
 
     addTransition(automatonId: number, from: number, to: number, symbolStr: string): Promise<TTransition[]>;
-    removeTransition(automatonId: number, transitionId: number): Promise<void>;
+    removeTransition(automatonId: number, transitionId: number[]): Promise<void>;
 
     runStr(automatonId: number, input: string): Promise<Trace[]>;
     runMultipleStr(automatonId: number, inputs: string[]): Promise<TMultiRunResponse>;
