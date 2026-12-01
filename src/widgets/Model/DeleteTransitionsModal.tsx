@@ -3,21 +3,23 @@ import { TransitionModel } from "@/types/Automaton.ts";
 import styles from "./DeleteTransitionsModal.module.scss";
 import Cancel from "@/assets/svg/Cancel.svg?react";
 
-interface DeleteTransitionsModalProps {
+interface DeleteTransitionsModalProps<T extends TransitionModel> {
     isOpen: boolean;
-    transitions: TransitionModel[];
+    transitions: T[];
+    formatTransition: (transition: T) => string;
     onClose: () => void;
     onDeleteOne: (id: number) => void;
     onDeleteAll: (ids: number[]) => void;
 }
 
-export function DeleteTransitionsModal({
+export function DeleteTransitionsModal<T extends TransitionModel>({
     isOpen,
     transitions,
+    formatTransition,
     onClose,
     onDeleteOne,
     onDeleteAll,
-}: DeleteTransitionsModalProps) {
+}: DeleteTransitionsModalProps<T>) {
     const handleDeleteOne = (id: number) => {
         onDeleteOne(id);
         if (transitions.length <= 1) {
@@ -34,21 +36,18 @@ export function DeleteTransitionsModal({
         <Modal isOpen={ isOpen } onClose={ onClose }>
             <h3 className={ styles.title }>Удаление переходов</h3>
             <div className={ styles.list }>
-                {transitions.map((t) => {
-                    const label = "output" in t ? `${t.symbol} / ${t.output}` : t.symbol;
-                    return (
-                        <div key={ t.id } className={ styles.item }>
-                            <div className={ styles.symbol }>{label}</div>
-                            <button
-                                type="button"
-                                className={ styles.deleteBtn }
-                                onClick={ () => handleDeleteOne(t.id) }
-                            >
-                                <Cancel />
-                            </button>
-                        </div>
-                    );
-                })}
+                {transitions.map((t) => (
+                    <div key={ t.id } className={ styles.item }>
+                        <div className={ styles.symbol }>{formatTransition(t)}</div>
+                        <button
+                            type="button"
+                            className={ styles.deleteBtn }
+                            onClick={ () => handleDeleteOne(t.id) }
+                        >
+                            <Cancel />
+                        </button>
+                    </div>
+                ))}
             </div>
             <button
                 type="button"

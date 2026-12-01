@@ -5,19 +5,21 @@ import calculatePoints, { buildSelfLoop } from "@/utils/calculatePoints.ts";
 import { Textfield } from "@/components/ui/Textfield/Textfield.tsx";
 import styles from "./ModelCanvasWidget.module.scss";
 import { useCurrentTab } from "@/context/TabsContext.tsx";
-import { TransitionModel } from "@/types/Automaton.ts";
+import { AutomatonModel, TransitionByType, TransitionModel } from "@/types/Automaton.ts";
 import { NODE_RADIUS, NODE_SIZE } from "@/configs/CanvasConst.ts";
 import { ContextMenuInput, ContextMenuItem, useContextMenu } from "@/context/ContextMenuContext.tsx";
 import Mark from "@/assets/svg/Mark.svg?react";
 import { useStateActions } from "@/hooks/useStateAction.tsx";
-import { AppTab } from "@/types/Tabs.ts";
+import { AutomatonType } from "@/types/Payloads.ts";
 import { useTransitionAction } from "@/hooks/useTransitionAction.tsx";
 import { TABLE_CONFIGS } from "@/widgets/Model/canvasConfig.tsx";
 import { DeleteTransitionsModal } from "@/widgets/Model/DeleteTransitionsModal.tsx";
 
 
-export default function ModelCanvasWidget() {
-    const currentTab: AppTab | undefined = useCurrentTab();
+export default function ModelCanvasWidget<K extends AutomatonType>({ automaton }: { automaton: AutomatonModel<K> }) {
+    const currentTab = useCurrentTab();
+    const type: K = automaton.automatonType;
+    const { separator, formatTransition } = TABLE_CONFIGS[type];
     const [ openModal, setOpenModal ] = useState<boolean>(false);
     const [ targetTransitionsPair, setTargetTransitionsPair ] = useState<{ from: number; to: number } | null>(null);
     const [ tempEdge, setTempEdge ] = useState<{
@@ -42,41 +44,32 @@ export default function ModelCanvasWidget() {
         setOpenModal(false);
     }, []);
 
-    const transitions = currentTab?.type !== "SETTINGS" ? currentTab?.automaton.transitions : undefined;
+    const transitions: TransitionByType[K][] = automaton.transitions;
 
     const modalTransitions = useMemo(() => {
-        if (!targetTransitionsPair || !transitions) return [];
+        if (!targetTransitionsPair) return [];
         return transitions.filter(
             (t) => t.from === targetTransitionsPair.from && t.to === targetTransitionsPair.to,
         );
     }, [ targetTransitionsPair, transitions ]);
 
     const { groupedTransitions, directedKeys } = useMemo(() => {
-        if (!transitions) return { groupedTransitions: [], directedKeys: new Set<string>() };
-
         const groups = Object.values(
-            transitions.reduce((acc, edge) => {
+            transitions.reduce<Record<string, TransitionByType[K][]>>((acc, edge) => {
                 const key = `${edge.from}-${edge.to}`;
                 if (!acc[key]) acc[key] = [];
                 acc[key].push(edge);
                 return acc;
-            }, {} as Record<string, typeof transitions>),
+            }, {}),
         ).map((group) => ({
             ...group[0],
-            allSymbols: group.map((t) => {
-                if ("output" in t) {
-                    return `${t.symbol}/${t.output}`;
-                }
-                return t.symbol;
-            }),
+            allSymbols: group.map((t) => formatTransition(t, "/")),
         }));
 
         const keys = new Set(transitions.map((t) => `${t.from}-${t.to}`));
 
         return { groupedTransitions: groups, directedKeys: keys };
-    }, [ transitions ]);
-
-    if (!currentTab || currentTab.type === "SETTINGS") return null;
+    }, [ transitions, formatTransition ]);
 
     const clampToCanvas = (x: number, y: number) => {
         const rect = getCanvasRect();
@@ -106,8 +99,6 @@ export default function ModelCanvasWidget() {
     };
 
     const handleAddTransition = async (startState: number, endState: number, symbolStr: string) => {
-        if (!currentTab || currentTab.type === "SETTINGS") return;
-
         setDraftEdge(null);
 
         addTransition(startState, endState, symbolStr);
@@ -123,7 +114,7 @@ export default function ModelCanvasWidget() {
     const handleRightClickState = (e: React.MouseEvent, stateId: number) => {
         e.preventDefault();
         e.stopPropagation();
-        const clickedState = currentTab.automaton.states.find((state) => state.id === stateId);
+        const clickedState = automaton.states.find((state) => state.id === stateId);
 
         if (!clickedState) return;
         const isFinal = "isFinal" in clickedState ? clickedState.isFinal === true : false;
@@ -170,10 +161,10 @@ export default function ModelCanvasWidget() {
     const handleRightClickTransition = (e: React.MouseEvent, transitionid: number) => {
         e.preventDefault();
         e.stopPropagation();
-        const clickedTransition = currentTab.automaton.transitions.find((transition) => transition.id === transitionid);
+        const clickedTransition = transitions.find((transition) => transition.id === transitionid);
         if (!clickedTransition) return;
 
-        const samePairTransitions = currentTab.automaton.transitions.filter(
+        const samePairTransitions = transitions.filter(
             (t) => t.from === clickedTransition.from && t.to === clickedTransition.to,
         );
 
@@ -210,7 +201,7 @@ export default function ModelCanvasWidget() {
                 }
             } }
         >
-            {currentTab.automaton.states.map((state) => (
+            {automaton.states.map((state) => (
                 <State
                     label={ state.label }
                     initialPosition={ { x: state.x, y: state.y } }
@@ -236,7 +227,7 @@ export default function ModelCanvasWidget() {
             <svg style={ { position: "absolute", left: 0, top: 0, width: "100%", height: "100%", pointerEvents: "none" } }>
 
                 {groupedTransitions.map((edgeGroup) => {
-                    const relatedTransitionIds = (currentTab.automaton.transitions ?? [])
+                    const relatedTransitionIds = transitions
                         .filter((t) => edgeGroup.from !== undefined && edgeGroup.to !== undefined && t.from === edgeGroup.from && t.to === edgeGroup.to)
                         .map((t) => t.id);
 
@@ -249,7 +240,7 @@ export default function ModelCanvasWidget() {
 
 
                     if (edgeGroup.from === edgeGroup.to) {
-                        const state = currentTab.automaton.states.find((s) => s.id === edgeGroup.from);
+                        const state = automaton.states.find((s) => s.id === edgeGroup.from);
                         if (!state) return null;
                         const loop = buildSelfLoop(state.x, state.y);
                         if (!loop) return null;
@@ -266,7 +257,7 @@ export default function ModelCanvasWidget() {
                                 textX={ loop.textX }
                                 textY={ loop.textY }
                                 angle={ 0 }
-                                label={ edgeGroup.allSymbols.join(TABLE_CONFIGS[currentTab.type].separator) }
+                                label={ edgeGroup.allSymbols.join(separator) }
 
 
                                 activeControl={ currentTab.activeControl }
@@ -284,7 +275,7 @@ export default function ModelCanvasWidget() {
 
                     const reverse = hasReverse(edgeGroup.from, edgeGroup.to);
                     const bend = reverse ? -CURVE : 0;
-                    const points = calculatePoints(edgeGroup, currentTab.automaton.states, bend);
+                    const points = calculatePoints(edgeGroup, automaton.states, bend);
 
                     if (!points) return null;
 
@@ -302,7 +293,7 @@ export default function ModelCanvasWidget() {
                             textX={ points.textX }
                             textY={ points.textY }
                             angle={ points.angle }
-                            label={ edgeGroup.allSymbols.join(TABLE_CONFIGS[currentTab.type].separator) }
+                            label={ edgeGroup.allSymbols.join(separator) }
                             activeControl={ currentTab.activeControl }
                             highlightStatus={ highlightStatus }
                             isSelected={ isSelected }
@@ -318,7 +309,7 @@ export default function ModelCanvasWidget() {
 
                 {draftEdge && (() => {
                     if (draftEdge.from === draftEdge.to) {
-                        const state = currentTab.automaton.states.find((s) => s.id === draftEdge.from);
+                        const state = automaton.states.find((s) => s.id === draftEdge.from);
                         if (!state) return null;
 
                         const loop = buildSelfLoop(state.x, state.y);
@@ -336,7 +327,7 @@ export default function ModelCanvasWidget() {
                     }
 
                     const fakeEdge = { id: -1, from: draftEdge.from, to: draftEdge.to, symbol: "" } as TransitionModel;
-                    const points = calculatePoints(fakeEdge, currentTab.automaton.states);
+                    const points = calculatePoints(fakeEdge, automaton.states);
 
                     if (!points) return null;
                     return (
@@ -366,7 +357,7 @@ export default function ModelCanvasWidget() {
                 let inputY = 0;
 
                 if (draftEdge.from === draftEdge.to) {
-                    const state = currentTab.automaton.states.find((s) => s.id === draftEdge.from);
+                    const state = automaton.states.find((s) => s.id === draftEdge.from);
                     if (!state) return null;
 
                     const loop = buildSelfLoop(state.x, state.y);
@@ -376,7 +367,7 @@ export default function ModelCanvasWidget() {
                     inputY = loop.textY;
                 } else {
                     const fakeEdge = { id: -1, from: draftEdge.from, to: draftEdge.to, symbol: "" } as TransitionModel;
-                    const points = calculatePoints(fakeEdge, currentTab.automaton.states);
+                    const points = calculatePoints(fakeEdge, automaton.states);
                     if (!points) return null;
 
                     inputX = (points.x1 + points.x2) / 2;
@@ -416,6 +407,7 @@ export default function ModelCanvasWidget() {
             <DeleteTransitionsModal
                 isOpen={ openModal }
                 transitions={ modalTransitions }
+                formatTransition={ formatTransition }
                 onClose={ handleModalClose }
                 onDeleteOne={ removeTransition }
                 onDeleteAll={ (ids) => ids.forEach((id) => removeTransition(id)) }

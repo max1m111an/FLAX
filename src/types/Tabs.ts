@@ -31,9 +31,16 @@ export interface FATab extends BaseTab{
     pendingTraces: Trace<RunStep>[] | null;
 }
 
-export interface SettingsTab extends BaseTab {
+
+export type AppTab = FATab;
+
+export interface SettingsTab {
+    id: "settings";
+    title: string;
     type: "SETTINGS";
+    icon: BaseTab["icon"];
+    savedPath: null;
 }
 
-export type AppTab = FATab | SettingsTab;
+export type NavigationTab = AppTab | SettingsTab;
 export type ActiveControl = "move" | "edge" | "node" | "trashcan";

@@ -9,13 +9,6 @@ export const useTransitionAction = () => {
     const { updateTab } = useTabs();
     const { showSnackbar } = useSnackbar();
 
-    if (!currentTab || currentTab.type === "SETTINGS") {
-        return {
-            removeTransition: async () => {},
-            addTransition: async () => {},
-        };
-    }
-
     const service = modelServiceRegistry.getService(currentTab.type);
 
     if (!service) {
@@ -26,8 +19,6 @@ export const useTransitionAction = () => {
         };
     }
     const addTransition = async (startState: number, endState: number, symbolStr: string) => {
-        if (!currentTab || currentTab.type === "SETTINGS") return;
-
         try {
             const response = await service.addTransition(currentTab.id, startState, endState, symbolStr);
             const newTabData: AppTab = {

@@ -199,7 +199,7 @@ src/
 ### 6.3. `context/`
 | Контекст | Хук | Содержимое |
 |---|---|---|
-| `TabsContext` | `useTabs()`, `useCurrentTab()` | `tabs`, `addTab(model, type?)`, `addUtilTab(type, icon)`, `removeTab(tab)` (с подтверждением при несохранённых изменениях), `updateTab(tab)`, `loadTab(path)`, `saveTab(tab, isSaveAs?)`. `useCurrentTab` берёт вкладку по `:id` из URL |
+| `TabsContext` | `useTabs()`, `useCurrentTab()` | `tabs`, `addTab(model, type?)`, `openSettingsTab(icon)`, `removeTab(tab)` (с подтверждением при несохранённых изменениях), `updateTab(tab)`, `loadTab(path)`, `saveTab(tab, isSaveAs?)`. `useCurrentTab` возвращает вкладку автомата из контекста `ModelScene`. Экран находит её по `:id` из URL |
 | `RecentFilesContext` | `useRecentFiles()` | `files: RecentFile[]`, `addFile(path, icon)`, `removeFile(path)`, `clearFiles()`; `localStorage["recent-files"]`, не больше 10 записей |
 | `SnackbarContext` | `useSnackbar()` | `showSnackbar(type: "warning" \| "success" \| "error", message)` |
 | `ThemeContext` | `useTheme()` | `theme: "Темная" \| "Светлая"`, `setTheme`; `localStorage["app-theme"]`, атрибут `data-theme` |
@@ -211,8 +211,7 @@ src/
 ### 6.4. `hooks/`
 - **`useStateActions()`**: `addState`, `removeState`, `handleNameChange`,
   `handleInitialChange`, `handleFinalChange`, `handleXChange`, `handleYChange`,
-  `saveStatePosition`, `moveStateLocal`. Если активна вкладка `SETTINGS`, возвращает
-  пустые заглушки.
+  `saveStatePosition`, `moveStateLocal`.
 - **`useTransitionAction()`**: `addTransition`, `removeTransition`.
 - **`useTesting()`**: пошаговый прогон для `SoloTesting`. Возвращает `testLine`,
   `setTestLine`, `isPlay`, `currentIndex`, `symbols`, `traces`, `currentTab`,
@@ -252,11 +251,15 @@ type Response = { status: number; message: string };
 | `BaseTransitionModel` | `id`, `from`, `to` |
 | `TransitionFAModel` | `+ symbol: string` (`"$"` = eps) |
 | `TransitionMealyModel` | `+ symbol: string`, `output: string` |
-| `BaseAutomatonModel<TState, TTransition>` | `id`, `automatonType: AutomatonType`, `name`, `states`, `transitions` |
+| `BaseAutomatonModel<K>` | `id`, `automatonType: K`, `name`, `states: StateByType[K][]`, `transitions: TransitionByType[K][]` |
 | `FAAutomatonModel`, `MealyAutomatonModel`, `AutomatonModel` | конкретизации и их объединение |
 | `model` | карточка главного экрана: `title`, `type`, `icon`, `description` |
 
 `char` из Rust на фронтенде представлен строкой из одного символа.
+
+Холст выбирает форматтер из `TABLE_CONFIGS` по `automatonType` и передаёт его
+в `DeleteTransitionsModal<T>` вместе с массивом переходов типа `T[]`.
+
 
 ### 7.3. Тестирование (`types/Testing.ts`)
 `RunStepFA { from, symbol, to }`, `RunStepMealy { from, symbol, to, output }`,
@@ -264,15 +267,16 @@ type Response = { status: number; message: string };
 `LineTestMealy { line, output, isComplete }`, объединения `RunStep`, `LineTest`.
 
 ### 7.4. Payload-ы и вкладки
-- `types/Payloads.ts`: `AutomatonType = "FA" | "SETTINGS" | "MEALY" | "AT" | "GRAMMAR" | "MOORE"`;
+- `types/Payloads.ts`: `AutomatonType = "FA" | "MEALY"`;
   `FAStatePayload` / `MealyStatePayload` и `FATransitionPayload` / `MealyTransitionPayload`
   с дискриминатором `type`.
 - `types/Tabs.ts`: `BaseTab { id, title, type, isSaved, savedPath, icon }`;
   `FATab` (используется для всех автоматов) добавляет `automaton`,
   `activeControl: "move" | "edge" | "node" | "trashcan"`, `activePanel`,
   `selectedState`, `selectedTransition` (`TraceHighlight[]`), `selectedNodeId`,
-  `testMode`, `testInput`, `pendingTestLine`, `pendingTraces`; `SettingsTab`;
-  `AppTab = FATab | SettingsTab`. Вкладка создаётся через `utils/tabFactory.buildTab`.
+  `testMode`, `testInput`, `pendingTestLine`, `pendingTraces`;
+  `AppTab = FATab`. Панель навигации использует `NavigationTab = AppTab | SettingsTab`.
+  У вкладки настроек строковый идентификатор `"settings"`. Вкладка автомата создаётся через `utils/tabFactory.buildTab`.
 
 ### 7.5. Запросы (`types/api/*.ts`)
 Аргументы `invoke` передаются в **camelCase**: Tauri сам сопоставляет их с
