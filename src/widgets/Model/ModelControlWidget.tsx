@@ -19,7 +19,6 @@ export default function ModelControlWidget() {
     const currentTab = useCurrentTab();
     const { updateTab, saveTab } = useTabs();
     const { addFile } = useRecentFiles();
-    if ( currentTab.type === "SETTINGS") return null;
 
     const handleSaveJFF = async () => {
         if (currentTab?.isSaved && !isDirty(currentTab.id)) {

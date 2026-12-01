@@ -26,8 +26,6 @@ export default function SoloTesting() {
         handleReset,
     } = useTesting();
 
-    if (!currentTab || currentTab.type === "SETTINGS") return null;
-
     const displayTraces = traces.length > 0 ? traces : [ { steps: [], isFinal: false } ];
 
     return (

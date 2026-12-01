@@ -34,6 +34,7 @@ export const Transition = React.memo(function Transition(
         <g
             onMouseDown={ (e) => {
                 e.stopPropagation();
+                if (e.button !== 0) return;
                 if (id !== undefined && onMouseDown) {
                     onMouseDown(id);
                 }

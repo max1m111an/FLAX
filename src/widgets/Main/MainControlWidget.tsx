@@ -9,7 +9,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 
 
 export default function MainControlWidget() {
-    const { loadTab, addUtilTab } = useTabs();
+    const { loadTab, openSettingsTab } = useTabs();
     const isDebugEnabled = import.meta.env.VITE_ENABLE_DEBUG === "true";
 
     const selectFile = async () => {
@@ -44,7 +44,7 @@ export default function MainControlWidget() {
                 <Documentation />
                 Документация
             </button>
-            <button className={ styles.controlButton } onClick={ (_e) => addUtilTab("SETTINGS", Settings) }>
+            <button className={ styles.controlButton } onClick={ () => openSettingsTab(Settings) }>
                 <Settings />
                 Настройки
             </button>

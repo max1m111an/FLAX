@@ -33,17 +33,38 @@ export interface TransitionMealyModel extends BaseTransitionModel {
 export type StateModel = StateFAModel | StateMealyModel;
 export type TransitionModel = TransitionFAModel | TransitionMealyModel;
 
-export interface BaseAutomatonModel<TState, TTransition> {
-    id: number;
-    automatonType: AutomatonType;
-    name: string;
-    states: TState[];
-    transitions: TTransition[];
+/**
+ * Разобранный переход из редактора переходов.
+ * Для FA используется только `symbol`, для Мили дополнительно `output`.
+ */
+export interface TransitionEditorEntry {
+    symbol: string;
+    output?: string;
 }
 
-export type FAAutomatonModel = BaseAutomatonModel<StateFAModel, TransitionFAModel>;
-export type MealyAutomatonModel = BaseAutomatonModel<StateMealyModel, TransitionMealyModel>;
-export type AutomatonModel = FAAutomatonModel | MealyAutomatonModel;
+export interface TransitionByType {
+    FA: TransitionFAModel;
+    MEALY: TransitionMealyModel;
+}
+
+interface StateByType {
+    FA: StateFAModel;
+    MEALY: StateMealyModel;
+}
+
+export interface BaseAutomatonModel<K extends AutomatonType> {
+    id: number;
+    automatonType: K;
+    name: string;
+    states: StateByType[K][];
+    transitions: TransitionByType[K][];
+}
+
+export type FAAutomatonModel = BaseAutomatonModel<"FA">;
+export type MealyAutomatonModel = BaseAutomatonModel<"MEALY">;
+export type AutomatonModel<K extends AutomatonType = AutomatonType> = {
+    [Type in K]: BaseAutomatonModel<Type>;
+}[K];
 
 export interface Model {
     title: string;

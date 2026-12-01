@@ -1,0 +1,10 @@
+.modelCanvasWrapper {
+  position: relative;
+  overflow: hidden;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  background-image: radial-gradient(var(--point-bg) 1px, transparent 1px);
+  background-size: 24px 24px;
+  background-color: var(--bg-base);
+}

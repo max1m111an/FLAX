@@ -1,12 +1,12 @@
-import { createContext, useContext, useState, ReactNode, ComponentType, SVGProps } from "react";
-import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { createContext, useContext, useState, ReactNode } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { ROUTES } from "@/configs/RoutesConst.ts";
 import { save } from "@tauri-apps/plugin-dialog";
 import { basename } from "@tauri-apps/api/path";
 import { useRecentFiles } from "@/context/RecentFilesContext.tsx";
 import { ConfirmCloseModal } from "@/components/ConfirmCloseModal/ConfirmCloseModal.tsx";
 import { Model } from "@/types/Automaton.ts";
-import { AppTab } from "@/types/Tabs.ts";
+import { AppTab, NavigationTab, SettingsTab } from "@/types/Tabs.ts";
 import { modelServiceRegistry } from "@/services/ModelServiceRegistry.ts";
 import { buildTab } from "@/utils/tabFactory.ts";
 import { models } from "@/data/Models.ts";
@@ -15,10 +15,10 @@ import { isDirty, markDirty } from "@/services/dirtyState.ts";
 
 
 interface TabsContextProps {
-    tabs: AppTab[];
+    tabs: NavigationTab[];
     addTab: (model: Model, type?: string) => Promise<AppTab | void>;
-    addUtilTab: (type: string, icon: ComponentType<SVGProps<SVGSVGElement>>) => Promise<AppTab | void>;
-    removeTab: (tab: AppTab) => void;
+    openSettingsTab: (icon: SettingsTab["icon"]) => void;
+    removeTab: (tab: NavigationTab) => void;
     updateTab: (updatedTab: AppTab) => void;
     loadTab: (path: string) => void;
     saveTab: (currentTab: AppTab, isSaveAs?: boolean) => Promise<boolean>;
@@ -27,7 +27,7 @@ interface TabsContextProps {
 const TabsContext = createContext<TabsContextProps | undefined>(undefined);
 
 export const TabsProvider = ({ children }: { children: ReactNode }) => {
-    const [ tabs, setTabs ] = useState<AppTab[]>([]);
+    const [ tabs, setTabs ] = useState<NavigationTab[]>([]);
     const [ pendingCloseTab, setPendingCloseTab ] = useState<AppTab | null>(null);
     const navigate = useNavigate();
     const location = useLocation();
@@ -41,7 +41,7 @@ export const TabsProvider = ({ children }: { children: ReactNode }) => {
 
             const newTab = buildTab(response, model.icon, model.type);
 
-            setTabs([ ...tabs, newTab ]);
+            setTabs((prev) => [ ...prev, newTab ]);
 
             navigate(`/models/${newTab.id}`);
 
@@ -52,17 +52,10 @@ export const TabsProvider = ({ children }: { children: ReactNode }) => {
         }
     };
 
-    const addUtilTab = async (type: string, icon: ComponentType<SVGProps<SVGSVGElement>>): Promise<AppTab | void> => {
-        if (type === "SETTINGS") {
-            if (tabs.some((t) => t.type === "SETTINGS")) {
-                navigate(ROUTES.SETTINGS);
-                return;
-            }
-            const settingsTab: AppTab = { id: 0, title: "Настройки", type: "SETTINGS", isSaved: true, savedPath: null, icon };
-            setTabs([ ...tabs, settingsTab ]);
-            navigate(ROUTES.SETTINGS);
-            return settingsTab;
-        }
+    const openSettingsTab = (icon: SettingsTab["icon"]) => {
+        const settingsTab: SettingsTab = { id: "settings", title: "Настройки", type: "SETTINGS", savedPath: null, icon };
+        setTabs((prev) => prev.some((tab) => tab.type === "SETTINGS") ? prev : [ ...prev, settingsTab ]);
+        navigate(ROUTES.SETTINGS);
     };
 
     const loadTab = async (path: string) => {
@@ -79,7 +72,7 @@ export const TabsProvider = ({ children }: { children: ReactNode }) => {
         navigate(`/models/${newTab.id}`);
 
         addFile(path, currentModel.type);
-        setTabs([ ...tabs, newTab ]);
+        setTabs((prev) => [ ...prev, newTab ]);
 
     };
 
@@ -88,8 +81,6 @@ export const TabsProvider = ({ children }: { children: ReactNode }) => {
     };
 
     const saveTab = async (currentTab: AppTab, isSaveAs: boolean = false): Promise<boolean> => {
-        if (currentTab.type === "SETTINGS") return false;
-
         let filePath = currentTab.savedPath;
         try {
             if (isSaveAs || filePath === null) {
@@ -126,7 +117,7 @@ export const TabsProvider = ({ children }: { children: ReactNode }) => {
         }
     };
 
-    const closeTab = async (self_tab: AppTab): Promise<void> => {
+    const closeTab = async (self_tab: NavigationTab): Promise<void> => {
         if (self_tab.type === "SETTINGS") {
             removeTabFromState(self_tab);
             return;
@@ -139,7 +130,7 @@ export const TabsProvider = ({ children }: { children: ReactNode }) => {
         removeTabFromState(self_tab);
     };
 
-    const removeTabFromState = (self_tab: AppTab) => {
+    const removeTabFromState = (self_tab: NavigationTab) => {
         const newTabs = tabs.filter((tab) => tab.id !== self_tab.id);
         setTabs(newTabs);
 
@@ -155,8 +146,8 @@ export const TabsProvider = ({ children }: { children: ReactNode }) => {
         }
     };
 
-    const removeTab = (self_tab: AppTab): void => {
-        if (isDirty(self_tab.id)) {
+    const removeTab = (self_tab: NavigationTab): void => {
+        if (self_tab.type !== "SETTINGS" && isDirty(self_tab.id)) {
             setPendingCloseTab(self_tab);
             return;
         }
@@ -183,7 +174,7 @@ export const TabsProvider = ({ children }: { children: ReactNode }) => {
     };
 
     return (
-        <TabsContext.Provider value={ { tabs, addTab, removeTab, updateTab, loadTab, addUtilTab, saveTab } }>
+        <TabsContext.Provider value={ { tabs, addTab, removeTab, updateTab, loadTab, openSettingsTab, saveTab } }>
             {children}
             {pendingCloseTab && (
                 <ConfirmCloseModal
@@ -205,10 +196,11 @@ export const useTabs = () => {
 };
 
 // eslint-disable-next-line react-refresh/only-export-components
-export const useCurrentTab = (): AppTab => {
-    const { tabs } = useTabs();
-    const { id } = useParams();
-    const currentTab = tabs.find((tab) => String(tab.id) === id);
+export const CurrentTabContext = createContext<AppTab | null>(null);
 
-    return currentTab ?? tabs[0];
+// eslint-disable-next-line react-refresh/only-export-components
+export const useCurrentTab = (): AppTab => {
+    const tab = useContext(CurrentTabContext);
+    if (!tab) throw new Error("useCurrentTab must be used within ModelScene");
+    return tab;
 };
