@@ -77,7 +77,7 @@ src-tauri/
     ├── fa/                   # конечные автоматы
     │   ├── mod.rs
     │   ├── types.rs          # FA, FABuilder, алгоритмы моделирования/генерации
-    │   ├── api.rs            # Tauri-команды fa_*
+    │   ├── api.rs            # Tauri-команды fa_* и общие хелперы редактирования
     │   ├── tests.rs
     │   └── jff/{mod.rs, tests.rs}   # to_jff / parse_automaton для FA
     └── mealy/                # машины Мили
@@ -130,7 +130,13 @@ src-tauri/
 - **`fa::api`** — Tauri-команды `fa_*` (раздел 7.2) и хелперы:
   `handler` регистрирует команды домена в диспетчере, `data_to_fa(states, transitions) -> Result<FA, String>`
   (DTO → `FA`, переходы с несуществующими состояниями игнорируются),
-  `test_line(fa, input) -> (bool, usize)`, `multi_run_fa(entry, inputs) -> MultiRunResult`.
+  `test_line(fa, input) -> (bool, usize)`, `multi_run_fa(entry, inputs) -> MultiRunResult`,
+  `run_fa_line(entry, input) -> Result<Vec<Trace>, Response>`.
+  CRUD над `AutomatonData` вынесен в чистые `pub(crate)`-хелперы без `State` и используется
+  обоими доменами: `apply_to_entry(store, id, f)` (404 при отсутствии автомата, 400 при
+  ошибке валидации), `create_new_fa(store, name)`, `add_state`, `update_state`,
+  `remove_state`, `add_transitions`, `update_transition`, `remove_transitions(entry, ids)`.
+  Все Tauri-команды редактирования — тонкие обёртки над этими хелперами.
 - **`fa::jff`** — `to_jff(data) -> String`, `parse_automaton(root) -> Result<JffAutomaton, String>`
   (пустой/отсутствующий `<read>` = eps `$`), `is_deterministic(states, transitions) -> bool`.
 
@@ -142,10 +148,12 @@ src-tauri/
   `initial_state`, `transitions`, `step(from, input) -> Option<(i32, char)>`,
   `run(input) -> (Vec<MealyRunStep>, String)` (останавливается на первом отсутствующем переходе).
 - **`mealy::api`** — Tauri-команды `mealy_*` (раздел 7.3) и чистые (тестируемые без Tauri) хелперы:
-  `handler` регистрирует команды домена в диспетчере, `create_new_mealy`, `add_mealy_transition`, `update_mealy_transition`,
-  `remove_mealy_transition` (валидация до мутации — при `Err` сущность не меняется),
-  `data_to_mm`, `run_mealy`, `multi_run_mealy`.
-  Команды над состояниями делегируют в `fa::api` (состояния общие), передавая `is_final = None`.
+  `handler` регистрирует команды домена в диспетчере, `create_new_mealy` (переиспользует
+  `create_new_fa`), `add_mealy_transition`, `update_mealy_transition`, `data_to_mm`,
+  `run_mealy`, `multi_run_mealy`. Своя валидация переходов (запрет `$`, уникальность
+  `(from, input)`) остаётся здесь; удаление переходов выполняется общим
+  `fa::api::remove_transitions`. Команды над состояниями через `fa::api::apply_to_entry`
+  вызывают `fa::api::{add_state, update_state, remove_state}`, передавая `is_final = None`.
 - **`mealy::jff`** — `to_jff` (`<type>mealy</type>`, вход в `<read>`, выход в `<transout>`,
   `<final/>` не пишется), `parse_automaton`.
 
@@ -203,10 +211,10 @@ src-tauri/
 
 **Семантика статусов:**
 - `200 OK` — успех / цепочка принята (обработана полностью);
-- `400 BAD_REQUEST` — ошибка ввода, автомат не найден (в командах редактирования), некорректный автомат, ошибка файла;
+- `400 BAD_REQUEST` — ошибка ввода, некорректный автомат, ошибка файла, неизвестный `state_id`/`transition_id` в командах редактирования;
 - `401 UNAUTHORIZED` — цепочка принята/обработана **частично**;
 - `402 PAYMENT_REQUIRED` — цепочка отклонена / не обработана ни на символ;
-- `404 NOT_FOUND` — автомат не найден (в командах прогона/генерации).
+- `404 NOT_FOUND` — автомат с указанным id не найден (прогон, генерация и редактирование через `apply_to_entry`).
 
 Коды 401/402 используются как доменные статусы, а не по HTTP-смыслу — не менять без согласования с фронтендом.
 
@@ -252,7 +260,7 @@ snake_case-аргументы Rust в **camelCase на стороне JS** (`aut
 | `fa_remove_state` | `automaton_id`, `state_id` | `StatusResult` | Удаляет состояние и все связанные переходы |
 | `fa_add_transition` | `automaton_id`, `from`, `to`, `symbols: Vec<char>` | `TransitionResult` | По переходу на каждый символ; отклоняются только точные дубли `(from, to, symbol)`; `$` допустим |
 | `fa_update_transition` | `automaton_id`, `transition_id`, `new_from?`, `new_to?`, `new_symbol?` | `TransitionResult` | Частичное обновление |
-| `fa_remove_transition` | `automaton_id`, `transition_id` | `StatusResult` | Удаление перехода |
+| `fa_remove_transition` | `automaton_id`, `transitions_id: Vec<i32>` | `StatusResult` | Удаление переходов по списку id; неизвестный id — `400` |
 | `fa_run_str` | `automaton_id`, `input: String` | `RunResult` | Пошаговое моделирование (`run_partial`); трассы с `isFinal` первыми; 200/401/402 |
 | `fa_multi_run_str` | `automaton_id`, `inputs: Vec<String>` | `MultiRunResult` | Пакетный прогон без трасс |
 | `fa_generate_inputs` | `automaton_id` | `GenerateInputsResult` | Тестовые цепочки (`generate_test_inputs(50, 15)`) |
@@ -267,7 +275,7 @@ snake_case-аргументы Rust в **camelCase на стороне JS** (`aut
 | `mealy_remove_state` | `automaton_id`, `state_id` | `StatusResult` | Делегирует в `fa_remove_state` |
 | `mealy_add_transition` | `automaton_id`, `from`, `to`, `input: char`, `output: char` | `TransitionResult` | Запрещены eps и дубли `(from, input)` |
 | `mealy_update_transition` | `automaton_id`, `transition_id`, `input?`, `output?` | `TransitionResult` | `from`/`to` не меняются; сохраняется детерминизм |
-| `mealy_remove_transition` | `automaton_id`, `transition_id` | `StatusResult` | Удаление перехода |
+| `mealy_remove_transition` | `automaton_id`, `transitions_id: Vec<i32>` | `StatusResult` | Удаление переходов по списку id; неизвестный id — `400` |
 | `mealy_run_str` | `automaton_id`, `input: String` | `MealyRunResult` | Прогон с выходной строкой; 200/401/402 |
 | `mealy_multi_run` | `automaton_id`, `inputs: Vec<String>` | `MealyMultiRunResult` | Пакетный прогон; частичность — через `isComplete`, статус 200/400 |
 | `mealy_generate_inputs` | `automaton_id` | `GenerateInputsResult` | Тестовые входы для Multiple Run (`generate_test_inputs_deterministic(50, 15)`), включая `$` и символы вне алфавита |
@@ -285,7 +293,7 @@ snake_case-аргументы Rust в **camelCase на стороне JS** (`aut
 - Сообщения пользователю (`message`) — на русском; комментарии — на русском в шапке функции (см. раздел 10, п. 6).
 - Команды не паникуют на пользовательском вводе: ошибки возвращаются через `status`/`message`.
 - Валидация выполняется до мутации данных.
-- Чистую логику выносить в `pub(crate)`-функции без `State`, чтобы тестировать без Tauri (пример — `mealy::api`).
+- Чистую логику выносить в `pub(crate)`-функции без `State`, чтобы тестировать без Tauri. Общий CRUD состояния/переходов живёт в `fa::api`; `mealy` переиспользует его и оставляет у себя только специфичную валидацию.
 - Тесты живут в `tests.rs` рядом с модулем (`#[cfg(test)] mod tests;`). Любое изменение логики сопровождается тестами; перед завершением — `cargo test`, `cargo clippy`, `cargo fmt`.
 - Команды регистрируются в `handler` своего домена (`core/api.rs` — `load_file`, `save_file`; `fa/api.rs` — `fa_*`; `mealy/api.rs` — `mealy_*`); `api::route` направляет вызов по префиксу. Общие команды не должны начинаться с `fa_`/`mealy_`.
 - Добавление нового типа автомата: вариант в `AutomatonType` → модуль `src/<type>/{mod,types,api,jff,tests}.rs` → `mod` в `lib.rs` → `handler` домена + ветка в `api::route` → ветки в `parse_jff`/`save_automaton` → обновление фронтенда (только упомянуть!).
