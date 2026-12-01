@@ -5,7 +5,10 @@ use std::collections::{HashMap, HashSet};
 use crate::core::api::gen_multi_run_for_output;
 use crate::core::automaton::{Automaton, AutomatonStore, NondeterministicAutomaton};
 use crate::core::types::{AutomatonData, AutomatonType, RunStep, StateData, Trace, TransitionData};
-use crate::fa::api::{data_to_fa, multi_run_fa, run_fa_line, test_line};
+use crate::fa::api::{
+    add_state, add_transitions, apply_to_entry, create_new_fa, data_to_fa, multi_run_fa,
+    remove_state, remove_transitions, run_fa_line, test_line, update_state, update_transition,
+};
 use crate::fa::types::{EPSILON, FA};
 
 #[test]
@@ -1579,22 +1582,10 @@ fn multi_run_fa_reports_results_in_input_order() {
     let lines: Vec<&str> = result.iter().map(|t| t.line.as_str()).collect();
     assert_eq!(lines, ["", "a", "aa", "aaa"]);
 
-    assert_eq!(
-        (result[0].isFinal, result[0].correctSymbols),
-        (false, 0)
-    );
-    assert_eq!(
-        (result[1].isFinal, result[1].correctSymbols),
-        (false, 1)
-    );
-    assert_eq!(
-        (result[2].isFinal, result[2].correctSymbols),
-        (true, 2)
-    );
-    assert_eq!(
-        (result[3].isFinal, result[3].correctSymbols),
-        (false, 2)
-    );
+    assert_eq!((result[0].isFinal, result[0].correctSymbols), (false, 0));
+    assert_eq!((result[1].isFinal, result[1].correctSymbols), (false, 1));
+    assert_eq!((result[2].isFinal, result[2].correctSymbols), (true, 2));
+    assert_eq!((result[3].isFinal, result[3].correctSymbols), (false, 2));
 }
 
 #[test]
@@ -1996,4 +1987,174 @@ fn generate_test_inputs_keeps_cycles_when_cap_is_exceeded() {
             .windows(2)
             .all(|w| w[0].chars().count() <= w[1].chars().count())
     );
+}
+
+fn crud_entry() -> AutomatonData {
+    multi_run_entry(
+        vec![
+            multi_run_state(0, true, false),
+            multi_run_state(1, false, true),
+        ],
+        vec![],
+    )
+}
+
+#[test]
+fn create_new_fa_uses_default_name_and_initial_state() {
+    let store = AutomatonStore::new();
+    let created = create_new_fa(&store, None);
+    assert_eq!(created.name, "Автомат");
+    assert_eq!(created.states.len(), 1);
+    assert!(created.states[0].isInitial);
+
+    let named = create_new_fa(&store, Some("Тест".to_string()));
+    assert_eq!(named.name, "Тест");
+}
+
+#[test]
+fn apply_to_entry_maps_missing_automaton_to_404() {
+    let store = AutomatonStore::new();
+    let err = apply_to_entry(&store, 777, |_| Ok::<(), String>(())).unwrap_err();
+    assert_eq!(err.status, 404);
+    assert!(err.message.contains("777"));
+}
+
+#[test]
+fn apply_to_entry_maps_validation_error_to_400() {
+    let store = AutomatonStore::new();
+    let entry = store.insert(crud_entry());
+    let err = apply_to_entry(&store, entry.id, |_| {
+        Err::<(), String>("ошибка".to_string())
+    })
+    .unwrap_err();
+    assert_eq!(err.status, 400);
+    assert_eq!(err.message, "ошибка");
+}
+
+#[test]
+fn add_state_uses_generated_id_and_requested_flags() {
+    let mut entry = crud_entry();
+    let created = add_state(&mut entry, None, None, None, Some(true), Some(true)).unwrap();
+
+    assert_ne!(created.id, 0);
+    assert_ne!(created.id, 1);
+    assert_eq!(created.label, format!("q{}", created.id));
+    assert!(created.isInitial);
+    assert_eq!(created.isFinal, Some(true));
+    assert_eq!(entry.states.len(), 3);
+}
+
+#[test]
+fn update_state_changes_only_passed_fields() {
+    let mut entry = crud_entry();
+    let updated = update_state(
+        &mut entry,
+        1,
+        Some("finish".to_string()),
+        None,
+        None,
+        Some(true),
+        None,
+    )
+    .unwrap();
+
+    assert_eq!(updated.label, "finish");
+    assert_eq!(updated.x, 0.0);
+    assert!(updated.isInitial);
+    assert!(!entry.states[0].isInitial);
+    assert_eq!(updated.isFinal, Some(true));
+}
+
+#[test]
+fn update_state_fails_for_unknown_id() {
+    let mut entry = crud_entry();
+    let err = update_state(&mut entry, 99, None, None, None, None, None).unwrap_err();
+    assert!(err.contains("99"));
+}
+
+#[test]
+fn remove_state_drops_connected_transitions() {
+    let mut entry = crud_entry();
+    add_transitions(&mut entry, 0, 1, &['a']).unwrap();
+    add_transitions(&mut entry, 1, 1, &['b']).unwrap();
+
+    remove_state(&mut entry, 1).unwrap();
+
+    assert_eq!(entry.states.len(), 1);
+    assert!(entry.transitions.is_empty());
+}
+
+#[test]
+fn remove_state_fails_for_unknown_id() {
+    let mut entry = crud_entry();
+    assert!(remove_state(&mut entry, 99).is_err());
+    assert_eq!(entry.states.len(), 2);
+}
+
+#[test]
+fn add_transitions_rejects_unknown_states() {
+    let mut entry = crud_entry();
+    assert!(add_transitions(&mut entry, 99, 1, &['a']).is_err());
+    assert!(add_transitions(&mut entry, 0, 99, &['a']).is_err());
+    assert!(entry.transitions.is_empty());
+}
+
+#[test]
+fn add_transitions_rejects_duplicate_before_mutation() {
+    let mut entry = crud_entry();
+    add_transitions(&mut entry, 0, 1, &['a']).unwrap();
+
+    let err = add_transitions(&mut entry, 0, 1, &['b', 'a', 'c']).unwrap_err();
+
+    assert!(err.contains("уже существует"));
+    assert_eq!(entry.transitions.len(), 1);
+    assert_eq!(entry.transitions[0].symbol, 'a');
+}
+
+#[test]
+fn update_transition_changes_only_passed_fields() {
+    let mut entry = crud_entry();
+    let created = add_transitions(&mut entry, 0, 1, &['a']).unwrap().remove(0);
+
+    let updated = update_transition(&mut entry, created.id, None, Some(0), Some(EPSILON)).unwrap();
+
+    assert_eq!(updated.id, created.id);
+    assert_eq!(updated.from, 0);
+    assert_eq!(updated.to, 0);
+    assert_eq!(updated.symbol, EPSILON);
+    assert_eq!(entry.transitions[0].symbol, EPSILON);
+}
+
+#[test]
+fn update_transition_fails_for_unknown_id() {
+    let mut entry = crud_entry();
+    let err = update_transition(&mut entry, 99, None, None, None).unwrap_err();
+    assert!(err.contains("99"));
+}
+
+#[test]
+fn remove_transitions_deletes_all_listed_ids() {
+    let mut entry = crud_entry();
+    let first = add_transitions(&mut entry, 0, 1, &['a']).unwrap().remove(0);
+    let second = add_transitions(&mut entry, 1, 0, &['b']).unwrap().remove(0);
+    let third = add_transitions(&mut entry, 1, 1, &['c']).unwrap().remove(0);
+
+    remove_transitions(&mut entry, &[first.id, third.id]).unwrap();
+
+    assert_eq!(entry.transitions.len(), 1);
+    assert_eq!(entry.transitions[0].id, second.id);
+}
+
+#[test]
+fn remove_transitions_reports_unknown_id_and_empty_list() {
+    let mut entry = crud_entry();
+    let created = add_transitions(&mut entry, 0, 1, &['a']).unwrap().remove(0);
+
+    let err = remove_transitions(&mut entry, &[created.id + 1]).unwrap_err();
+    assert!(err.contains(&(created.id + 1).to_string()));
+    assert_eq!(entry.transitions.len(), 1);
+
+    let err = remove_transitions(&mut entry, &[]).unwrap_err();
+    assert_eq!(err, "Переход не найден");
+    assert_eq!(entry.transitions.len(), 1);
 }

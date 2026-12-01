@@ -4,9 +4,10 @@ use std::collections::HashSet;
 
 use crate::core::automaton::AutomatonStore;
 use crate::core::types::{AutomatonData, MealyRunStep, StateData, TransitionData};
+use crate::fa::api::remove_transitions;
 use crate::mealy::api::{
-    add_mealy_transition, create_new_mealy, data_to_mm, multi_run_mealy, remove_mealy_transition,
-    run_mealy, update_mealy_transition,
+    add_mealy_transition, create_new_mealy, data_to_mm, multi_run_mealy, run_mealy,
+    update_mealy_transition,
 };
 use crate::mealy::types::{MM, MealyTransition};
 
@@ -393,7 +394,7 @@ fn remove_transition_removes_by_id() {
     let first = add_mealy_transition(&mut entry, 0, 1, 'a', '0').expect("первый переход");
     let second = add_mealy_transition(&mut entry, 1, 0, 'b', '1').expect("второй переход");
 
-    remove_mealy_transition(&mut entry, first.id).expect("удаление");
+    remove_transitions(&mut entry, &[first.id]).expect("удаление");
 
     assert_eq!(entry.transitions.len(), 1);
     assert_eq!(entry.transitions[0].id, second.id);
@@ -405,7 +406,7 @@ fn remove_transition_fails_on_unknown_id() {
     let mut entry = mealy_entry();
     let created = add_mealy_transition(&mut entry, 0, 1, 'a', '0').expect("переход");
 
-    let err = remove_mealy_transition(&mut entry, created.id + 1)
+    let err = remove_transitions(&mut entry, &[created.id + 1])
         .expect_err("неизвестный переход должен падать");
 
     assert!(err.contains(&(created.id + 1).to_string()));
@@ -417,7 +418,7 @@ fn remove_transition_updates_derived_alphabet() {
     let mut entry = mealy_entry();
     let created = add_mealy_transition(&mut entry, 0, 1, 'a', '0').expect("переход");
 
-    remove_mealy_transition(&mut entry, created.id).expect("удаление");
+    remove_transitions(&mut entry, &[created.id]).expect("удаление");
 
     assert!(entry.transitions.is_empty());
     assert!(entry.get_alphabet().is_empty());

@@ -1,17 +1,214 @@
+use std::collections::HashSet;
+
 use tauri::State;
 
 use crate::core::api::{check_automaton_multi_run, check_automaton_run, generate_id};
 use crate::core::automaton::AutomatonStore;
 use crate::core::types::{
-    AutomatonData, LineTest, Response, StateData, TransitionData, Trace,
-    alphabet_from_transitions,
+    AutomatonData, LineTest, Response, StateData, Trace, TransitionData, alphabet_from_transitions,
 };
 use crate::fa::types::{EPSILON, FA, FABuilder};
+
+/// Применяет хелпер редактирования к записи автомата и переводит его ошибку в `Response`.
+/// Отсутствующий автомат даёт `404`, ошибка валидации — `400`.
+pub(crate) fn apply_to_entry<T>(
+    store: &AutomatonStore,
+    automaton_id: i32,
+    f: impl FnOnce(&mut AutomatonData) -> Result<T, String>,
+) -> Result<T, Response> {
+    match store.modify(automaton_id, f) {
+        Some(Ok(value)) => Ok(value),
+        Some(Err(message)) => Err(Response {
+            status: 400,
+            message,
+        }),
+        None => Err(Response {
+            status: 404,
+            message: format!("Автомат с id {} не найден", automaton_id),
+        }),
+    }
+}
+
+/// Создаёт запись конечного автомата с единственным начальным состоянием `q0`.
+pub(crate) fn create_new_fa(store: &AutomatonStore, name: Option<String>) -> AutomatonData {
+    store.create(name.unwrap_or_else(|| "Автомат".to_string()), "q0")
+}
+
+/// Добавляет состояние в запись автомата, генерируя id по уже занятым.
+pub(crate) fn add_state(
+    entry: &mut AutomatonData,
+    label: Option<String>,
+    x: Option<f32>,
+    y: Option<f32>,
+    is_initial: Option<bool>,
+    is_final: Option<bool>,
+) -> Result<StateData, String> {
+    let used: HashSet<i32> = entry.states.iter().map(|s| s.id).collect();
+    let new_id = generate_id(&used);
+    let created = StateData {
+        id: new_id,
+        label: label.unwrap_or_else(|| format!("q{}", new_id)),
+        x: x.unwrap_or(100.0),
+        y: y.unwrap_or(200.0),
+        isInitial: is_initial.unwrap_or(false),
+        isFinal: Some(is_final.unwrap_or(false)),
+    };
+
+    entry.states.push(created.clone());
+    Ok(created)
+}
+
+/// Частично обновляет состояние по `state_id`; несуществующее состояние даёт ошибку.
+pub(crate) fn update_state(
+    entry: &mut AutomatonData,
+    state_id: i32,
+    label: Option<String>,
+    x: Option<f32>,
+    y: Option<f32>,
+    is_initial: Option<bool>,
+    is_final: Option<bool>,
+) -> Result<StateData, String> {
+    let idx = entry
+        .states
+        .iter()
+        .position(|s| s.id == state_id)
+        .ok_or_else(|| format!("Состояние {} не существует", state_id))?;
+
+    if let Some(v) = label {
+        entry.states[idx].label = v;
+    }
+    if let Some(v) = x {
+        entry.states[idx].x = v;
+    }
+    if let Some(v) = y {
+        entry.states[idx].y = v;
+    }
+    if let Some(init) = is_initial {
+        if init {
+            for s in &mut entry.states {
+                s.isInitial = false;
+            }
+        }
+        entry.states[idx].isInitial = init;
+    }
+    if let Some(fin) = is_final {
+        entry.states[idx].isFinal = Some(fin);
+    }
+
+    Ok(entry.states[idx].clone())
+}
+
+/// Удаляет состояние вместе со всеми связанными с ним переходами.
+pub(crate) fn remove_state(entry: &mut AutomatonData, state_id: i32) -> Result<(), String> {
+    if !entry.states.iter().any(|s| s.id == state_id) {
+        return Err(format!("Состояние {} не существует", state_id));
+    }
+
+    entry.states.retain(|s| s.id != state_id);
+    entry
+        .transitions
+        .retain(|t| t.from != state_id && t.to != state_id);
+    Ok(())
+}
+
+/// Добавляет по одному переходу на каждый символ; проверяет весь пакет до мутации.
+pub(crate) fn add_transitions(
+    entry: &mut AutomatonData,
+    from: i32,
+    to: i32,
+    symbols: &[char],
+) -> Result<Vec<TransitionData>, String> {
+    if !entry.states.iter().any(|s| s.id == from) {
+        return Err(format!("Состояние {} не существует", from));
+    }
+    if !entry.states.iter().any(|s| s.id == to) {
+        return Err(format!("Состояние {} не существует", to));
+    }
+
+    let mut planned: Vec<char> = Vec::with_capacity(symbols.len());
+    for &symbol in symbols {
+        let duplicate = planned.contains(&symbol)
+            || entry
+                .transitions
+                .iter()
+                .any(|t| t.from == from && t.to == to && t.symbol == symbol);
+        if duplicate {
+            return Err(format!(
+                "Переход {} -> {} по '{}' уже существует",
+                from, to, symbol
+            ));
+        }
+        planned.push(symbol);
+    }
+
+    let mut added: Vec<TransitionData> = Vec::with_capacity(planned.len());
+    for symbol in planned {
+        let used: HashSet<i32> = entry.transitions.iter().map(|t| t.id).collect();
+        let created = TransitionData {
+            id: generate_id(&used),
+            from,
+            to,
+            symbol,
+            output: None,
+        };
+        entry.transitions.push(created.clone());
+        added.push(created);
+    }
+    Ok(added)
+}
+
+/// Частично обновляет переход по `transition_id`; меняются только переданные поля.
+pub(crate) fn update_transition(
+    entry: &mut AutomatonData,
+    transition_id: i32,
+    new_from: Option<i32>,
+    new_to: Option<i32>,
+    new_symbol: Option<char>,
+) -> Result<TransitionData, String> {
+    let idx = entry
+        .transitions
+        .iter()
+        .position(|t| t.id == transition_id)
+        .ok_or_else(|| format!("Переход {} не найден", transition_id))?;
+
+    let mut updated = entry.transitions[idx].clone();
+    if let Some(f) = new_from {
+        updated.from = f;
+    }
+    if let Some(t) = new_to {
+        updated.to = t;
+    }
+    if let Some(s) = new_symbol {
+        updated.symbol = s;
+    }
+
+    entry.transitions[idx] = updated.clone();
+    Ok(updated)
+}
+
+/// Удаляет переходы по списку id; если не удалён ни один, возвращает ошибку.
+pub(crate) fn remove_transitions(
+    entry: &mut AutomatonData,
+    transitions_id: &[i32],
+) -> Result<(), String> {
+    let original_count = entry.transitions.len();
+    entry
+        .transitions
+        .retain(|t| !transitions_id.contains(&t.id));
+
+    if entry.transitions.len() == original_count {
+        return Err(match transitions_id.first() {
+            Some(id) => format!("Переход {} не найден", id),
+            None => "Переход не найден".to_string(),
+        });
+    }
+    Ok(())
+}
 
 /// Создаёт новый конечный автомат с единственным начальным состоянием `q0`.
 #[tauri::command]
 pub fn fa_create_new(state: State<'_, AutomatonStore>, name: Option<String>) -> AutomatonData {
-    state.create(name.unwrap_or_else(|| "Автомат".to_string()), "q0")
+    create_new_fa(state.inner(), name)
 }
 
 #[tauri::command]
@@ -24,31 +221,9 @@ pub fn fa_add_state(
     is_initial: Option<bool>,
     is_final: Option<bool>,
 ) -> Result<StateData, Response> {
-    let created = match state.modify(automaton_id, |entry| {
-        let used: std::collections::HashSet<i32> = entry.states.iter().map(|s| s.id).collect();
-        let new_id = generate_id(&used);
-
-        entry.states.push(StateData {
-            id: new_id,
-            label: label.unwrap_or_else(|| format!("q{}", new_id)),
-            x: x.unwrap_or(100.0),
-            y: y.unwrap_or(200.0),
-            isInitial: is_initial.unwrap_or(false),
-            isFinal: Some(is_final.unwrap_or(false)),
-        });
-
-        entry.states.last().unwrap().clone()
-    }) {
-        Some(created) => created,
-        None => {
-            return Err(Response {
-                status: 404,
-                message: format!("Автомат с id {} не найден", automaton_id),
-            });
-        }
-    };
-
-    Ok(created)
+    apply_to_entry(&state, automaton_id, |entry| {
+        add_state(entry, label, x, y, is_initial, is_final)
+    })
 }
 
 #[tauri::command]
@@ -62,52 +237,9 @@ pub fn fa_update_state(
     is_initial: Option<bool>,
     is_final: Option<bool>,
 ) -> Result<StateData, Response> {
-    let updated = match state.modify(automaton_id, |entry| {
-        let idx = entry
-            .states
-            .iter()
-            .position(|s| s.id == state_id)
-            .ok_or_else(|| format!("Состояние {} не существует", state_id))?;
-
-        if let Some(v) = label {
-            entry.states[idx].label = v;
-        }
-        if let Some(v) = x {
-            entry.states[idx].x = v;
-        }
-        if let Some(v) = y {
-            entry.states[idx].y = v;
-        }
-        if let Some(init) = is_initial {
-            if init {
-                for s in &mut entry.states {
-                    s.isInitial = false;
-                }
-            }
-            entry.states[idx].isInitial = init;
-        }
-        if let Some(fin) = is_final {
-            entry.states[idx].isFinal = Some(fin);
-        }
-
-        Ok(entry.states[idx].clone())
-    }) {
-        Some(Ok(updated)) => updated,
-        Some(Err(message)) => {
-            return Err(Response {
-                status: 400,
-                message,
-            });
-        }
-        None => {
-            return Err(Response {
-                status: 404,
-                message: format!("Автомат с id {} не найден", automaton_id),
-            });
-        }
-    };
-
-    Ok(updated)
+    apply_to_entry(&state, automaton_id, |entry| {
+        update_state(entry, state_id, label, x, y, is_initial, is_final)
+    })
 }
 
 /// Удаляет состояние вместе со всеми связанными с ним переходами (входящими,
@@ -118,27 +250,7 @@ pub fn fa_remove_state(
     automaton_id: i32,
     state_id: i32,
 ) -> Result<(), Response> {
-    match state.modify(automaton_id, |entry| {
-        if !entry.states.iter().any(|s| s.id == state_id) {
-            return Err(format!("Состояние {} не существует", state_id));
-        }
-
-        entry.states.retain(|s| s.id != state_id);
-        entry
-            .transitions
-            .retain(|t| t.from != state_id && t.to != state_id);
-        Ok(())
-    }) {
-        Some(Ok(())) => Ok(()),
-        Some(Err(message)) => Err(Response {
-            status: 400,
-            message,
-        }),
-        None => Err(Response {
-            status: 404,
-            message: format!("Автомат с id {} не найден", automaton_id),
-        }),
-    }
+    apply_to_entry(&state, automaton_id, |entry| remove_state(entry, state_id))
 }
 
 /// Добавляет переходы. Для каждого символа создаётся отдельный переход с теми же
@@ -154,64 +266,9 @@ pub fn fa_add_transition(
     to: i32,
     symbols: Vec<char>,
 ) -> Result<Vec<TransitionData>, Response> {
-    let added = match state.modify(automaton_id, |entry| {
-        if !entry.states.iter().any(|s| s.id == from) {
-            return Err(format!("Состояние {} не существует", from));
-        }
-        if !entry.states.iter().any(|s| s.id == to) {
-            return Err(format!("Состояние {} не существует", to));
-        }
-
-        // Сначала проверяем весь пакет символов, чтобы при конфликте не оставить
-        // частично добавленные переходы (семантика «всё или ничего»).
-        let mut planned: Vec<char> = Vec::with_capacity(symbols.len());
-        for &symbol in &symbols {
-            let duplicate = planned.contains(&symbol)
-                || entry
-                    .transitions
-                    .iter()
-                    .any(|t| t.from == from && t.to == to && t.symbol == symbol);
-            if duplicate {
-                return Err(format!(
-                    "Переход {} -> {} по '{}' уже существует",
-                    from, to, symbol
-                ));
-            }
-            planned.push(symbol);
-        }
-
-        let mut added: Vec<TransitionData> = Vec::with_capacity(planned.len());
-        for symbol in planned {
-            let used: std::collections::HashSet<i32> =
-                entry.transitions.iter().map(|t| t.id).collect();
-            let created = TransitionData {
-                id: generate_id(&used),
-                from,
-                to,
-                symbol,
-                output: None,
-            };
-            entry.transitions.push(created.clone());
-            added.push(created);
-        }
-        Ok(added)
-    }) {
-        Some(Ok(added)) => added,
-        Some(Err(message)) => {
-            return Err(Response {
-                status: 400,
-                message,
-            });
-        }
-        None => {
-            return Err(Response {
-                status: 404,
-                message: format!("Автомат с id {} не найден", automaton_id),
-            });
-        }
-    };
-
-    Ok(added)
+    apply_to_entry(&state, automaton_id, |entry| {
+        add_transitions(entry, from, to, &symbols)
+    })
 }
 
 /// Частично обновляет переход, найденный по `transition_id`; меняются только
@@ -225,41 +282,9 @@ pub fn fa_update_transition(
     new_to: Option<i32>,
     new_symbol: Option<char>,
 ) -> Result<Vec<TransitionData>, Response> {
-    let updated = match state.modify(automaton_id, |entry| {
-        let idx = entry
-            .transitions
-            .iter()
-            .position(|t| t.id == transition_id)
-            .ok_or_else(|| format!("Переход {} не найден", transition_id))?;
-
-        let mut updated = entry.transitions[idx].clone();
-        if let Some(f) = new_from {
-            updated.from = f;
-        }
-        if let Some(t) = new_to {
-            updated.to = t;
-        }
-        if let Some(s) = new_symbol {
-            updated.symbol = s;
-        }
-
-        entry.transitions[idx] = updated.clone();
-        Ok(updated)
-    }) {
-        Some(Ok(updated)) => updated,
-        Some(Err(message)) => {
-            return Err(Response {
-                status: 400,
-                message,
-            });
-        }
-        None => {
-            return Err(Response {
-                status: 404,
-                message: format!("Автомат с id {} не найден", automaton_id),
-            });
-        }
-    };
+    let updated = apply_to_entry(&state, automaton_id, |entry| {
+        update_transition(entry, transition_id, new_from, new_to, new_symbol)
+    })?;
 
     Ok(vec![updated])
 }
@@ -268,30 +293,11 @@ pub fn fa_update_transition(
 pub fn fa_remove_transition(
     state: State<'_, AutomatonStore>,
     automaton_id: i32,
-    transition_id: i32,
+    transitions_id: Vec<i32>,
 ) -> Result<(), Response> {
-    let removed = match state.modify(automaton_id, |entry| {
-        let original_count = entry.transitions.len();
-        entry.transitions.retain(|t| t.id != transition_id);
-        original_count - entry.transitions.len()
-    }) {
-        Some(removed) => removed,
-        None => {
-            return Err(Response {
-                status: 404,
-                message: format!("Автомат с id {} не найден", automaton_id),
-            });
-        }
-    };
-
-    if removed > 0 {
-        Ok(())
-    } else {
-        Err(Response {
-            status: 404,
-            message: "Переход не найден".to_string(),
-        })
-    }
+    apply_to_entry(&state, automaton_id, |entry| {
+        remove_transitions(entry, &transitions_id)
+    })
 }
 
 /// Прогоняет цепочку на автомате (параллельная проверка в стиле JFLAP через

@@ -8,6 +8,9 @@ use crate::core::types::{
     AutomatonData, AutomatonType, MealyLineTest, MealyRunResult, Response, StateData,
     TransitionData,
 };
+use crate::fa::api::{
+    add_state, apply_to_entry, create_new_fa, remove_state, remove_transitions, update_state,
+};
 use crate::fa::types::EPSILON;
 use crate::mealy::types::MealyBuilder;
 
@@ -17,7 +20,7 @@ use crate::mealy::types::MealyBuilder;
 /// Вынесена отдельно от Tauri-команды, чтобы тестироваться без `tauri::State`
 /// (то же соглашение, что `data_to_fa` / `test_line` в `fa`).
 pub(crate) fn create_new_mealy(state: &AutomatonStore, name: Option<String>) -> AutomatonData {
-    let created = state.create(name.unwrap_or_else(|| "Мили".to_string()), "q0");
+    let created = create_new_fa(state, Some(name.unwrap_or_else(|| "Мили".to_string())));
     state
         .modify(created.id, |entry| {
             entry.automatonType = AutomatonType::MEALY;
@@ -118,23 +121,6 @@ pub(crate) fn update_mealy_transition(
     Ok(updated)
 }
 
-/// Удаляет из записи переход с заданным `transition_id`.
-///
-/// Возвращает `Err`, если перехода с таким id нет, чтобы вызывающий код мог
-/// отличить «не найдено» от успеха без подсчёта элементов; в этом случае запись
-/// не меняется. Алфавит выводится из переходов, поэтому обновляется автоматически.
-pub(crate) fn remove_mealy_transition(
-    entry: &mut AutomatonData,
-    transition_id: i32,
-) -> Result<(), String> {
-    let len_before = entry.transitions.len();
-    entry.transitions.retain(|t| t.id != transition_id);
-    if entry.transitions.len() == len_before {
-        return Err(format!("Переход {} не найден", transition_id));
-    }
-    Ok(())
-}
-
 /// Строит [`MM`](crate::mealy::types::MM) из сохранённых DTO, аналогично
 /// `data_to_fa` в модуле `fa`. Переходы, ссылающиеся на отсутствующие состояния,
 /// игнорируются (осиротевшие ID). Переход без выходного символа или с символом
@@ -224,8 +210,8 @@ pub fn mealy_create_new(state: State<'_, AutomatonStore>, name: Option<String>) 
     create_new_mealy(&state, name)
 }
 
-/// Добавляет состояние в машину Мили. Делегирует в `fa_add_state`: состояния
-/// в хранилище общие для FA и MM.
+/// Добавляет состояние в машину Мили через общий хелпер `fa`. Состояния в
+/// хранилище общие для FA и MM; `is_final` у Мили всегда `None`.
 #[tauri::command]
 pub fn mealy_add_state(
     state: State<'_, AutomatonStore>,
@@ -235,10 +221,12 @@ pub fn mealy_add_state(
     y: Option<f32>,
     is_initial: Option<bool>,
 ) -> Result<StateData, Response> {
-    crate::fa::api::fa_add_state(state, automaton_id, label, x, y, is_initial, None)
+    apply_to_entry(&state, automaton_id, |entry| {
+        add_state(entry, label, x, y, is_initial, None)
+    })
 }
 
-/// Обновляет состояние машины Мили. Делегирует в `fa_update_state`.
+/// Обновляет состояние машины Мили через общий хелпер `fa`; `is_final` не меняется.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub fn mealy_update_state(
@@ -250,18 +238,20 @@ pub fn mealy_update_state(
     y: Option<f32>,
     is_initial: Option<bool>,
 ) -> Result<StateData, Response> {
-    crate::fa::api::fa_update_state(state, automaton_id, state_id, label, x, y, is_initial, None)
+    apply_to_entry(&state, automaton_id, |entry| {
+        update_state(entry, state_id, label, x, y, is_initial, None)
+    })
 }
 
-/// Удаляет состояние и все связанные с ним переходы. Делегирует в
-/// `fa_remove_state`.
+/// Удаляет состояние вместе со всеми связанными переходами через общий хелпер
+/// `fa::api::remove_state`.
 #[tauri::command]
 pub fn mealy_remove_state(
     state: State<'_, AutomatonStore>,
     automaton_id: i32,
     state_id: i32,
 ) -> Result<(), Response> {
-    crate::fa::api::fa_remove_state(state, automaton_id, state_id)
+    apply_to_entry(&state, automaton_id, |entry| remove_state(entry, state_id))
 }
 
 /// Добавляет один переход машины Мили `from --input/output--> to`.
@@ -274,21 +264,13 @@ pub fn mealy_add_transition(
     input: char,
     output: char,
 ) -> Result<Vec<TransitionData>, Response> {
-    match state.modify(automaton_id, |entry| {
+    let created = apply_to_entry(&state, automaton_id, |entry| {
         add_mealy_transition(entry, from, to, input, output)
-    }) {
-        Some(Ok(created)) => Ok(vec![created]),
-        Some(Err(message)) => Err(Response {
-            status: 400,
-            message,
-        }),
-        None => Err(Response {
-            status: 404,
-            message: format!("Автомат с id {} не найден", automaton_id),
-        }),
-    }
+    })?;
+    Ok(vec![created])
 }
 
+/// Частично обновляет переход машины Мили, сохраняя детерминизм и запрет `$`.
 #[tauri::command]
 pub fn mealy_update_transition(
     state: State<'_, AutomatonStore>,
@@ -297,40 +279,22 @@ pub fn mealy_update_transition(
     input: Option<char>,
     output: Option<char>,
 ) -> Result<Vec<TransitionData>, Response> {
-    match state.modify(automaton_id, |entry| {
+    let updated = apply_to_entry(&state, automaton_id, |entry| {
         update_mealy_transition(entry, transition_id, input, output)
-    }) {
-        Some(Ok(updated)) => Ok(vec![updated]),
-        Some(Err(message)) => Err(Response {
-            status: 400,
-            message,
-        }),
-        None => Err(Response {
-            status: 404,
-            message: format!("Автомат с id {} не найден", automaton_id),
-        }),
-    }
+    })?;
+    Ok(vec![updated])
 }
 
+/// Удаляет переходы по списку id через общий хелпер `fa::api::remove_transitions`.
 #[tauri::command]
 pub fn mealy_remove_transition(
     state: State<'_, AutomatonStore>,
     automaton_id: i32,
-    transition_id: i32,
+    transitions_id: Vec<i32>,
 ) -> Result<(), Response> {
-    match state.modify(automaton_id, |entry| {
-        remove_mealy_transition(entry, transition_id)
-    }) {
-        Some(Ok(())) => Ok(()),
-        Some(Err(message)) => Err(Response {
-            status: 400,
-            message,
-        }),
-        None => Err(Response {
-            status: 404,
-            message: format!("Автомат с id {} не найден", automaton_id),
-        }),
-    }
+    apply_to_entry(&state, automaton_id, |entry| {
+        remove_transitions(entry, &transitions_id)
+    })
 }
 
 #[tauri::command]
