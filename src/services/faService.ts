@@ -99,6 +99,24 @@ export const faService: IAutomatonService<
         return response;
     },
 
+    /**
+     * Обновляет символ существующего перехода FA.
+     * @param automatonId Идентификатор автомата.
+     * @param transitionId Идентификатор перехода.
+     * @param changes Новый символ перехода.
+     * @returns Обновлённый переход.
+     */
+    async updateTransition (automatonId: number, transitionId: number, changes) {
+        const response = await call("fa_update_transition", {
+            automatonId,
+            transitionId,
+            newSymbol: changes.symbol,
+        });
+        markDirty(automatonId, true);
+
+        return response;
+    },
+
     async removeTransition (automatonId: number, transitionsId: number[]) {
         await call("fa_remove_transition", { automatonId, transitionsId });
         markDirty(automatonId, true);

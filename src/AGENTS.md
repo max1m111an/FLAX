@@ -179,14 +179,18 @@ src/
 - **`IAutomatonService<TAutomaton, TState, TTransition, TStatePayload, TMultiRunResponse>`**:
   `createAutomaton(name)`, `deleteAutomaton(id)`, `addState(automatonId, payload)`,
   `updateState(automatonId, stateId, payload)`, `removeState(automatonId, stateId)`,
-  `addTransition(automatonId, from, to, symbolStr)`, `removeTransition(automatonId, transitionId)`,
+  `addTransition(automatonId, from, to, symbolStr)`,
+  `updateTransition(automatonId, transitionId, changes)`, `removeTransition(automatonId, transitionId)`,
   `runStr(automatonId, input)`, `runMultipleStr(automatonId, inputs)`, `generateTestInputs(automatonId)`.
 - **`faService`**. `addTransition` разбивает `symbolStr` по запятым; пустая строка
-  означает eps-переход `EPS`. `addState` требует все поля payload.
+  означает eps-переход `EPS`. `updateTransition` меняет символ через `fa_update_transition`.
+  `addState` требует все поля payload.
 - **`mealyService`**. `addTransition` разбирает `symbolStr` на пары «вход/выход»:
   фрагменты через пробел, внутри фрагмента разделители `→ - , ;` или два символа подряд
-  (`ab` = вход `a`, выход `b`); для каждой пары отдельный вызов команды. `runStr`
-  преобразует `MealyRunResult` в массив трасс (одна трасса, `isFinal = true`).
+  (`ab` = вход `a`, выход `b`); для каждой пары отдельный вызов команды. `updateTransition`
+  меняет вход и/или выход через `mealy_update_transition`. `runStr` преобразует
+  `MealyRunResult` в массив трасс
+  (одна трасса, `isFinal = true`).
 - **`modelServiceRegistry.getService(type)`** возвращает сервис по `AutomatonType`
   (регистр не важен) и бросает ошибку, если тип не поддерживается. Новый тип
   регистрируется в объекте `services` и в `isSupportedType`.
@@ -212,7 +216,10 @@ src/
 - **`useStateActions()`**: `addState`, `removeState`, `handleNameChange`,
   `handleInitialChange`, `handleFinalChange`, `handleXChange`, `handleYChange`,
   `saveStatePosition`, `moveStateLocal`.
-- **`useTransitionAction()`**: `addTransition`, `removeTransition`.
+- **`useTransitionAction()`**: `addTransition`, `removeTransition`, `removeTransitionsByIds`,
+  `applyTransitionsEdit(from, to, desiredEntries)` — сравнивает текущие и введённые переходы
+  пары, добавляет/удаляет их, для Мили обновляет выход через `updateTransition`; возвращает
+  фактические переходы пары и список ошибок.
 - **`useTesting()`**: пошаговый прогон для `SoloTesting`. Возвращает `testLine`,
   `setTestLine`, `isPlay`, `currentIndex`, `symbols`, `traces`, `currentTab`,
   `handlePlay`, `handleStep`, `handleStepBack`, `handleFastForward`, `handleReset`.
@@ -225,6 +232,8 @@ src/
 - `ModelScene`: `ModelControlWidget` (инструменты, сохранение), `ModelCanvasWidget`
   (холст), `ModelTestWidget` (тесты: `SoloTesting` / `MultiTesting`; колонки таблицы
   пакетного прогона задаются в `TABLE_CONFIGS` в `multiTestingConfig.tsx` по типу автомата).
+  ПКМ по переходу открывает `EditTransitionsModal` для пары `from → to`: общий `TextArea`
+  со всеми переходами пары, кнопки «Отредактировать», «Вернуть как было» и «Удалить все».
 - `TabsWidget`: панель вкладок, звёздочка у несохранённых.
 - Компоненты холста: `State` (узел), `Transition` (ребро, `React.memo`), `TraceCard`
   (трасса прогона). Базовые UI-компоненты лежат в `components/ui/`.
@@ -251,14 +260,17 @@ type Response = { status: number; message: string };
 | `BaseTransitionModel` | `id`, `from`, `to` |
 | `TransitionFAModel` | `+ symbol: string` (`"$"` = eps) |
 | `TransitionMealyModel` | `+ symbol: string`, `output: string` |
+| `TransitionEditorEntry` | `symbol: string`, `output?: string` — разобранная строка редактора переходов |
 | `BaseAutomatonModel<K>` | `id`, `automatonType: K`, `name`, `states: StateByType[K][]`, `transitions: TransitionByType[K][]` |
 | `FAAutomatonModel`, `MealyAutomatonModel`, `AutomatonModel` | конкретизации и их объединение |
 | `model` | карточка главного экрана: `title`, `type`, `icon`, `description` |
 
 `char` из Rust на фронтенде представлен строкой из одного символа.
 
-Холст выбирает форматтер из `TABLE_CONFIGS` по `automatonType` и передаёт его
-в `DeleteTransitionsModal<T>` вместе с массивом переходов типа `T[]`.
+Холст выбирает конфиг из `TABLE_CONFIGS` по `automatonType`: форматтер для подписи
+ребра и функции `toEditorEntries` / `serializeTransitionsForEditor` /
+`parseTransitionsForEditor` для `EditTransitionsModal<T>`. FA вводится через пробелы
+или переносы строк (eps — `$`), Мили — по строке `вход пробел выход` без `/`.
 
 
 ### 7.3. Тестирование (`types/Testing.ts`)

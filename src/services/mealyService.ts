@@ -90,6 +90,26 @@ export const mealyService: IAutomatonService<
         return newTransitions;
     },
 
+    /**
+     * Обновляет вход и/или выход существующего перехода машины Мили.
+     * @param automatonId Идентификатор автомата.
+     * @param transitionId Идентификатор перехода.
+     * @param changes Новые значения входа и/или выхода.
+     * @returns Обновлённый переход.
+     */
+    async updateTransition (automatonId: number, transitionId: number, changes) {
+        const request = {
+            automatonId,
+            transitionId,
+            ...(changes.symbol !== undefined ? { input: changes.symbol } : {}),
+            ...(changes.output !== undefined ? { output: changes.output } : {}),
+        };
+        const response = await call("mealy_update_transition", request);
+        markDirty(automatonId, true);
+
+        return response;
+    },
+
     async removeTransition (automatonId: number, transitionsId: number[]) {
         await call("mealy_remove_transition", { automatonId, transitionsId });
         markDirty(automatonId, true);

@@ -33,6 +33,15 @@ export interface TransitionMealyModel extends BaseTransitionModel {
 export type StateModel = StateFAModel | StateMealyModel;
 export type TransitionModel = TransitionFAModel | TransitionMealyModel;
 
+/**
+ * Разобранный переход из редактора переходов.
+ * Для FA используется только `symbol`, для Мили дополнительно `output`.
+ */
+export interface TransitionEditorEntry {
+    symbol: string;
+    output?: string;
+}
+
 export interface TransitionByType {
     FA: TransitionFAModel;
     MEALY: TransitionMealyModel;

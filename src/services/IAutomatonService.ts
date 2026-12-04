@@ -1,4 +1,5 @@
 import { Trace } from "@/types/Testing.ts";
+import { TransitionEditorEntry } from "@/types/Automaton.ts";
 
 export interface IAutomatonService<
     TAutomaton,
@@ -15,6 +16,11 @@ export interface IAutomatonService<
     removeState(automatonId: number, stateId: number): Promise<void>;
 
     addTransition(automatonId: number, from: number, to: number, symbolStr: string): Promise<TTransition[]>;
+    updateTransition(
+        automatonId: number,
+        transitionId: number,
+        changes: Partial<TransitionEditorEntry>,
+    ): Promise<TTransition[]>;
     removeTransition(automatonId: number, transitionId: number[]): Promise<void>;
 
     runStr(automatonId: number, input: string): Promise<Trace[]>;

@@ -13,7 +13,7 @@ import { useStateActions } from "@/hooks/useStateAction.tsx";
 import { AutomatonType } from "@/types/Payloads.ts";
 import { useTransitionAction } from "@/hooks/useTransitionAction.tsx";
 import { TABLE_CONFIGS } from "@/widgets/Model/canvasConfig.tsx";
-import { DeleteTransitionsModal } from "@/widgets/Model/DeleteTransitionsModal.tsx";
+import { EditTransitionsModal } from "@/widgets/Model/EditTransitionsModal.tsx";
 
 export default function ModelCanvasWidget<K extends AutomatonType>({ automaton }: { automaton: AutomatonModel<K> }) {
     const currentTab = useCurrentTab();
@@ -35,7 +35,7 @@ export default function ModelCanvasWidget<K extends AutomatonType>({ automaton }
 
     const { setMenuState } = useContextMenu();
     const { handleFinalChange, handleInitialChange, handleNameChange, addState, removeState, saveStatePosition, moveStateLocal } = useStateActions();
-    const { addTransition, removeTransition, removeTransitionsByIds } = useTransitionAction();
+    const { addTransition, removeTransition, applyTransitionsEdit } = useTransitionAction();
 
     const canvasRef = useRef<HTMLDivElement | null>(null);
     const getCanvasRect = useCallback((): DOMRect => canvasRef.current!.getBoundingClientRect(), []);
@@ -101,21 +101,17 @@ export default function ModelCanvasWidget<K extends AutomatonType>({ automaton }
         addTransition(startState, endState, symbolStr);
     };
 
-    const handleTransitionDeleteRequest = useCallback((transitionId: number) => {
+    const handleTransitionEditRequest = useCallback((transitionId: number) => {
         const clickedTransition = transitions.find((t) => t.id === transitionId);
         if (!clickedTransition) return;
 
-        const samePairTransitions = transitions.filter(
-            (t) => t.from === clickedTransition.from && t.to === clickedTransition.to,
-        );
+        setTargetTransitionsPair({ from: clickedTransition.from, to: clickedTransition.to });
+        setOpenModal(true);
+    }, [ transitions ]);
 
-        if (samePairTransitions.length === 1) {
-            removeTransition(clickedTransition.id);
-        } else {
-            setTargetTransitionsPair({ from: clickedTransition.from, to: clickedTransition.to });
-            setOpenModal(true);
-        }
-    }, [ transitions, removeTransition ]);
+    const handleTransitionDeleteRequest = useCallback((transitionId: number) => {
+        removeTransition(transitionId);
+    }, [ removeTransition ]);
 
     const CURVE = 40;
 
@@ -180,11 +176,8 @@ export default function ModelCanvasWidget<K extends AutomatonType>({ automaton }
             x: e.pageX,
             y: e.pageY,
             content: (
-                <ContextMenuItem
-                    onClick={ () => handleTransitionDeleteRequest(transitionId) }
-                    isRed={ true }
-                >
-                    Удалить
+                <ContextMenuItem onClick={ () => handleTransitionEditRequest(transitionId) }>
+                    Изменить
                 </ContextMenuItem>
             ),
         });
@@ -399,12 +392,28 @@ export default function ModelCanvasWidget<K extends AutomatonType>({ automaton }
                 );
             })())}
 
-            <DeleteTransitionsModal
+            <EditTransitionsModal
                 isOpen={ openModal }
+                type={ type }
+                pair={ targetTransitionsPair }
                 transitions={ modalTransitions }
-                formatTransition={ formatTransition }
                 onClose={ handleModalClose }
-                onDelete={ removeTransitionsByIds }
+                onApply={ async (entries) => {
+                    if (!targetTransitionsPair) {
+                        return { transitions: [], errors: [] };
+                    }
+
+                    const result = await applyTransitionsEdit(
+                        targetTransitionsPair.from,
+                        targetTransitionsPair.to,
+                        entries,
+                    );
+
+                    return {
+                        transitions: result.transitions as TransitionByType[K][],
+                        errors: result.errors,
+                    };
+                } }
             />
         </div>
     );
