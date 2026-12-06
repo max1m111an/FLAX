@@ -24,8 +24,6 @@ export default function MultiTesting() {
     const [ traces, setTraces ] = useState<LineTest[]>([]);
     const [ isLoading, setIsLoading ] = useState<boolean>(false);
 
-    if (currentTab?.type === "SETTINGS" || !currentTab) return null;
-
     const setTestInput = (value: string) => {
         updateTab({ ...currentTab, testInput: value });
     };

@@ -12,21 +12,6 @@ export const useStateActions = () => {
     const { updateTab } = useTabs();
     const { showSnackbar } = useSnackbar();
 
-    if (!currentTab || currentTab.type === "SETTINGS") {
-        return {
-            handleFinalChange: async () => {},
-            handleNameChange: async () => {},
-            handleXChange: async () => {},
-            handleYChange: async () => {},
-            handleInitialChange: async () => {},
-            removeTransition: async () => {},
-            addState: async () => {},
-            removeState: async () => {},
-            saveStatePosition: async () => {},
-            moveStateLocal: async () => {},
-        };
-    }
-
     const service = modelServiceRegistry.getService(currentTab.type);
     if (!service) {
         showSnackbar("error",`API сервис для автомата типа ${currentTab.type} не найден`);
@@ -59,8 +44,6 @@ export const useStateActions = () => {
     };
 
     const addState = async (x: number, y: number) => {
-        if (!currentTab || currentTab.type === "SETTINGS") return;
-
         const nextLabel = getNextStateLabel(currentTab.automaton.states);
         const payload: StatePayload = {
             type: currentTab.type,
@@ -93,12 +76,7 @@ export const useStateActions = () => {
         );
 
         try {
-            await Promise.all(
-                connectedTransitions.map((t) =>
-                    service.removeTransition(currentTab.id, t.id),
-                ),
-            );
-
+            await service.removeTransition(currentTab.id, connectedTransitions.map((t) => t.id));
             await service.removeState(currentTab.id, id);
             const connectedIds: number[] = connectedTransitions.map((t) => t.id);
             const newTabData = {
@@ -138,8 +116,6 @@ export const useStateActions = () => {
     };
 
     const saveStatePosition = async (id: number, x: number, y: number ) => {
-        if (!currentTab || currentTab.type === "SETTINGS") return;
-
         const payload = {
             type: currentTab.type,
             x,
@@ -170,8 +146,6 @@ export const useStateActions = () => {
     const handleNameChange = async (name: string, stateId: number | undefined) => {
         if (!currentTab) return;
         if (stateId === undefined || stateId === null) return;
-        if (!currentTab || currentTab.type === "SETTINGS") return;
-
         if (name.length === 0) {
             showSnackbar("error", "Длина должна быть больше 0");
             return;
@@ -185,7 +159,6 @@ export const useStateActions = () => {
     };
 
     const handleInitialChange = async (isInitial: boolean, stateId: number | undefined) => {
-        if (!currentTab || currentTab.type === "SETTINGS") return;
         if (stateId === undefined || stateId === null) return;
 
 
@@ -228,7 +201,6 @@ export const useStateActions = () => {
     const handleFinalChange = async (isFinal: boolean, stateId: number | undefined) => {
         if (!currentTab) return;
         if (stateId === undefined || stateId === null) return;
-        if (!currentTab || currentTab.type === "SETTINGS") return;
 
         const payload = {
             type: currentTab.type,
@@ -239,8 +211,6 @@ export const useStateActions = () => {
     };
 
     const handleXChange = async (x: string) => {
-        if (!currentTab || currentTab.type === "SETTINGS") return;
-
         const newValue = parseInt(x);
 
         if (selectedStateId === null) return;
@@ -258,8 +228,6 @@ export const useStateActions = () => {
         const newValue = parseInt(y);
 
         if (selectedStateId === null) return;
-
-        if (!currentTab || currentTab.type === "SETTINGS") return;
 
         const payload = {
             type: currentTab.type,

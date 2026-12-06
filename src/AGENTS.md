@@ -179,14 +179,18 @@ src/
 - **`IAutomatonService<TAutomaton, TState, TTransition, TStatePayload, TMultiRunResponse>`**:
   `createAutomaton(name)`, `deleteAutomaton(id)`, `addState(automatonId, payload)`,
   `updateState(automatonId, stateId, payload)`, `removeState(automatonId, stateId)`,
-  `addTransition(automatonId, from, to, symbolStr)`, `removeTransition(automatonId, transitionId)`,
+  `addTransition(automatonId, from, to, symbolStr)`,
+  `updateTransition(automatonId, transitionId, changes)`, `removeTransition(automatonId, transitionId)`,
   `runStr(automatonId, input)`, `runMultipleStr(automatonId, inputs)`, `generateTestInputs(automatonId)`.
 - **`faService`**. `addTransition` разбивает `symbolStr` по запятым; пустая строка
-  означает eps-переход `EPS`. `addState` требует все поля payload.
+  означает eps-переход `EPS`. `updateTransition` меняет символ через `fa_update_transition`.
+  `addState` требует все поля payload.
 - **`mealyService`**. `addTransition` разбирает `symbolStr` на пары «вход/выход»:
   фрагменты через пробел, внутри фрагмента разделители `→ - , ;` или два символа подряд
-  (`ab` = вход `a`, выход `b`); для каждой пары отдельный вызов команды. `runStr`
-  преобразует `MealyRunResult` в массив трасс (одна трасса, `isFinal = true`).
+  (`ab` = вход `a`, выход `b`); для каждой пары отдельный вызов команды. `updateTransition`
+  меняет вход и/или выход через `mealy_update_transition`. `runStr` преобразует
+  `MealyRunResult` в массив трасс
+  (одна трасса, `isFinal = true`).
 - **`modelServiceRegistry.getService(type)`** возвращает сервис по `AutomatonType`
   (регистр не важен) и бросает ошибку, если тип не поддерживается. Новый тип
   регистрируется в объекте `services` и в `isSupportedType`.
@@ -199,7 +203,7 @@ src/
 ### 6.3. `context/`
 | Контекст | Хук | Содержимое |
 |---|---|---|
-| `TabsContext` | `useTabs()`, `useCurrentTab()` | `tabs`, `addTab(model, type?)`, `addUtilTab(type, icon)`, `removeTab(tab)` (с подтверждением при несохранённых изменениях), `updateTab(tab)`, `loadTab(path)`, `saveTab(tab, isSaveAs?)`. `useCurrentTab` берёт вкладку по `:id` из URL |
+| `TabsContext` | `useTabs()`, `useCurrentTab()` | `tabs`, `addTab(model, type?)`, `openSettingsTab(icon)`, `removeTab(tab)` (с подтверждением при несохранённых изменениях), `updateTab(tab)`, `loadTab(path)`, `saveTab(tab, isSaveAs?)`. `useCurrentTab` возвращает вкладку автомата из контекста `ModelScene`. Экран находит её по `:id` из URL |
 | `RecentFilesContext` | `useRecentFiles()` | `files: RecentFile[]`, `addFile(path, icon)`, `removeFile(path)`, `clearFiles()`; `localStorage["recent-files"]`, не больше 10 записей |
 | `SnackbarContext` | `useSnackbar()` | `showSnackbar(type: "warning" \| "success" \| "error", message)` |
 | `ThemeContext` | `useTheme()` | `theme: "Темная" \| "Светлая"`, `setTheme`; `localStorage["app-theme"]`, атрибут `data-theme` |
@@ -211,9 +215,11 @@ src/
 ### 6.4. `hooks/`
 - **`useStateActions()`**: `addState`, `removeState`, `handleNameChange`,
   `handleInitialChange`, `handleFinalChange`, `handleXChange`, `handleYChange`,
-  `saveStatePosition`, `moveStateLocal`. Если активна вкладка `SETTINGS`, возвращает
-  пустые заглушки.
-- **`useTransitionAction()`**: `addTransition`, `removeTransition`.
+  `saveStatePosition`, `moveStateLocal`.
+- **`useTransitionAction()`**: `addTransition`, `removeTransition`, `removeTransitionsByIds`,
+  `applyTransitionsEdit(from, to, desiredEntries)` — сравнивает текущие и введённые переходы
+  пары, добавляет/удаляет их, для Мили обновляет выход через `updateTransition`; возвращает
+  фактические переходы пары и список ошибок.
 - **`useTesting()`**: пошаговый прогон для `SoloTesting`. Возвращает `testLine`,
   `setTestLine`, `isPlay`, `currentIndex`, `symbols`, `traces`, `currentTab`,
   `handlePlay`, `handleStep`, `handleStepBack`, `handleFastForward`, `handleReset`.
@@ -226,6 +232,8 @@ src/
 - `ModelScene`: `ModelControlWidget` (инструменты, сохранение), `ModelCanvasWidget`
   (холст), `ModelTestWidget` (тесты: `SoloTesting` / `MultiTesting`; колонки таблицы
   пакетного прогона задаются в `TABLE_CONFIGS` в `multiTestingConfig.tsx` по типу автомата).
+  ПКМ по переходу открывает `EditTransitionsModal` для пары `from → to`: общий `TextArea`
+  со всеми переходами пары, кнопки «Отредактировать», «Вернуть как было» и «Удалить все».
 - `TabsWidget`: панель вкладок, звёздочка у несохранённых.
 - Компоненты холста: `State` (узел), `Transition` (ребро, `React.memo`), `TraceCard`
   (трасса прогона). Базовые UI-компоненты лежат в `components/ui/`.
@@ -252,11 +260,22 @@ type Response = { status: number; message: string };
 | `BaseTransitionModel` | `id`, `from`, `to` |
 | `TransitionFAModel` | `+ symbol: string` (`"$"` = eps) |
 | `TransitionMealyModel` | `+ symbol: string`, `output: string` |
-| `BaseAutomatonModel<TState, TTransition>` | `id`, `automatonType: AutomatonType`, `name`, `states`, `transitions` |
+| `TransitionEditorEntry` | `symbol: string`, `output?: string` — разобранная строка редактора переходов |
+| `BaseAutomatonModel<K>` | `id`, `automatonType: K`, `name`, `states: StateByType[K][]`, `transitions: TransitionByType[K][]` |
 | `FAAutomatonModel`, `MealyAutomatonModel`, `AutomatonModel` | конкретизации и их объединение |
 | `model` | карточка главного экрана: `title`, `type`, `icon`, `description` |
 
 `char` из Rust на фронтенде представлен строкой из одного символа.
+
+Вся типовая специфика UI и редактирования переходов живёт в `TABLE_CONFIGS` по
+`automatonType` (`canvasConfig.tsx`), без проверок `if (type === "MEALY")` в компонентах:
+подпись ребра, `inlinePlaceholder`, тексты редактора, `toEditorEntries` /
+`serializeTransitionsForEditor` / `parseTransitionsForEditor`, ключи сравнения
+(`entryKey`, `transitionKey`), `getUpdateChanges` и `serializeEntryForAdd`.
+`EditTransitionsModal<T>` и `useTransitionAction` работают через этот конфиг.
+FA вводится через пробелы или переносы строк (eps — `$`), Мили — по строке
+`вход пробел выход` без `/`.
+
 
 ### 7.3. Тестирование (`types/Testing.ts`)
 `RunStepFA { from, symbol, to }`, `RunStepMealy { from, symbol, to, output }`,
@@ -264,15 +283,16 @@ type Response = { status: number; message: string };
 `LineTestMealy { line, output, isComplete }`, объединения `RunStep`, `LineTest`.
 
 ### 7.4. Payload-ы и вкладки
-- `types/Payloads.ts`: `AutomatonType = "FA" | "SETTINGS" | "MEALY" | "AT" | "GRAMMAR" | "MOORE"`;
+- `types/Payloads.ts`: `AutomatonType = "FA" | "MEALY"`;
   `FAStatePayload` / `MealyStatePayload` и `FATransitionPayload` / `MealyTransitionPayload`
   с дискриминатором `type`.
 - `types/Tabs.ts`: `BaseTab { id, title, type, isSaved, savedPath, icon }`;
   `FATab` (используется для всех автоматов) добавляет `automaton`,
   `activeControl: "move" | "edge" | "node" | "trashcan"`, `activePanel`,
   `selectedState`, `selectedTransition` (`TraceHighlight[]`), `selectedNodeId`,
-  `testMode`, `testInput`, `pendingTestLine`, `pendingTraces`; `SettingsTab`;
-  `AppTab = FATab | SettingsTab`. Вкладка создаётся через `utils/tabFactory.buildTab`.
+  `testMode`, `testInput`, `pendingTestLine`, `pendingTraces`;
+  `AppTab = FATab`. Панель навигации использует `NavigationTab = AppTab | SettingsTab`.
+  У вкладки настроек строковый идентификатор `"settings"`. Вкладка автомата создаётся через `utils/tabFactory.buildTab`.
 
 ### 7.5. Запросы (`types/api/*.ts`)
 Аргументы `invoke` передаются в **camelCase**: Tauri сам сопоставляет их с

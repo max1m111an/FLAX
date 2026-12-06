@@ -1,4 +1,4 @@
-export type AutomatonType = "FA" | "SETTINGS" | "MEALY" | "AT" | "GRAMMAR" | "MOORE";
+export type AutomatonType = "FA" | "MEALY";
 
 export interface BaseStatePayload {
     label?: string;

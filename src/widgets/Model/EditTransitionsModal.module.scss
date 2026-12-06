@@ -1,0 +1,75 @@
+.title {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.editor {
+  min-height: 160px;
+  font-family: "JetBrains Mono", "Consolas", monospace;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.hint {
+  margin-top: -8px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+
+  button {
+    height: 44px;
+    border-radius: 10px;
+  }
+}
+
+.applyBtn {
+  flex: 1;
+}
+
+.revertBtn {
+  flex: 0 0 44px;
+  width: 44px;
+  padding: 0;
+
+  svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+.deleteAllBtn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 44px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--red-main);
+  background: transparent;
+  color: var(--red-main);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s ease;
+
+  &:hover {
+    background: var(--red-bg);
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}

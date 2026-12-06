@@ -166,13 +166,9 @@ export function useTesting () {
     const initializedTabIdRef = useRef<number | null>(null);
 
     const symbols = testLine.split("");
-    const service = currentTab && currentTab.type !== "SETTINGS"
-        ? modelServiceRegistry.getService(currentTab.type)
-        : null;
+    const service = modelServiceRegistry.getService(currentTab.type);
 
     const applyHighlights = (consumed: number, activeTraces: { steps: RunStep[]; isFinal: boolean }[]) => {
-        if (!currentTab || currentTab.type === "SETTINGS") return;
-
         const initialId = currentTab.automaton.states.find((s) => s.isInitial)?.id;
         const { states, transitions } = buildTraceHighlights(
             activeTraces,
@@ -191,7 +187,6 @@ export function useTesting () {
     };
 
     useEffect(() => {
-        if (!currentTab || currentTab.type === "SETTINGS") return;
         if (initializedTabIdRef.current === currentTab.id) return;
         initializedTabIdRef.current = currentTab.id;
 
@@ -216,7 +211,7 @@ export function useTesting () {
     }, [ currentTab?.id ]);
 
     const handlePlay = async () => {
-        if (!testLine || !service || !currentTab || currentTab.type === "SETTINGS") return;
+        if (!testLine || !service) return;
 
         try {
             const response = await service.runStr(currentTab.automaton.id, testLine);
@@ -256,9 +251,7 @@ export function useTesting () {
         setIsPlay(false);
         setCurrentIndex(0);
         setTraces([]);
-        if (currentTab && currentTab.type !== "SETTINGS") {
-            updateTab({ ...currentTab, selectedState: null, selectedTransition: null, selectedNodeId: null });
-        }
+        updateTab({ ...currentTab, selectedState: null, selectedTransition: null, selectedNodeId: null });
     };
     const visibleTraces = getVisibleTraces(traces, currentIndex);
 
