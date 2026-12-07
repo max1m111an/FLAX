@@ -1,122 +1,178 @@
 import { useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import type { User } from "@supabase/supabase-js";
 import { useTabs } from "@/context/TabsContext.tsx";
+import { useSnackbar } from "@/context/SnackbarContext.tsx";
 import { cloud, libraries, ProjectSummary } from "@/services/projects.ts";
-import { markDirty } from "@/services/dirtyState.ts";
+import { Button } from "@/components/ui/Button/Button.tsx";
+import { IconButton } from "@/components/ui/IconButton/IconButton.tsx";
+import { Textfield } from "@/components/ui/Textfield/Textfield.tsx";
+import Folder from "@/assets/svg/FolderOpen.svg?react";
+import Cloud from "@/assets/svg/Cloud.svg?react";
+import Edit from "@/assets/svg/PenLine.svg?react";
+import Trash from "@/assets/svg/Trashcan.svg?react";
+import Exit from "@/assets/svg/ArrowRightToLine.svg?react";
+import Arrow from "@/assets/svg/ArrowRight.svg?react";
+import Mealy from "@/assets/svg/Mealy.svg?react";
+import FA from "@/assets/svg/CircleDot.svg?react";
 import styles from "./ProjectsScene.module.scss";
 
-export default function ProjectsScene() {
-    const [ params ] = useSearchParams();
-    const { tabs, openProject, updateTab } = useTabs();
-    const source = tabs.find((tab) => tab.id.toString() === params.get("tab"));
-    const editor = source && source.type !== "SETTINGS" ? source : undefined;
-    const [ location, setLocation ] = useState<keyof typeof libraries>("local");
-    const [ user, setUser ] = useState<string | null>(null);
+function errorMessage(error: unknown) {
+    if (error && typeof error === "object" && "message" in error) {
+        if (error.message === "Invalid login credentials") return "Проверьте адрес почты и пароль";
+        if (error.message === "Email not confirmed") return "Подтвердите почту по ссылке из письма";
+        return String(error.message);
+    }
+    return "Не удалось выполнить операцию";
+}
+
+function AccountForm() {
+    const { showSnackbar } = useSnackbar();
+    const [ register, setRegister ] = useState(false);
     const [ email, setEmail ] = useState("");
     const [ password, setPassword ] = useState("");
-    const [ name, setName ] = useState(editor?.title ?? "");
+    const [ confirmation, setConfirmation ] = useState("");
+    const [ busy, setBusy ] = useState(false);
+
+    async function submit() {
+        if (register && password !== confirmation) {
+            showSnackbar("warning", "Пароли не совпадают");
+            return;
+        }
+        setBusy(true);
+        try {
+            if (!cloud) throw new Error("Supabase не настроен");
+            const credentials = { email: email.trim(), password };
+            const { data, error } = register ? await cloud.auth.signUp(credentials) : await cloud.auth.signInWithPassword(credentials);
+            if (error) throw error;
+            setPassword("");
+            setConfirmation("");
+            setRegister(false);
+            showSnackbar("success", data.session ? (register ? "Аккаунт создан" : "Вы вошли в аккаунт") : "Проверьте почту и подтвердите регистрацию");
+        } catch (error) {
+            showSnackbar("error", errorMessage(error));
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    return <form className={ styles.account } onSubmit={ (e) => { e.preventDefault(); void submit(); } }>
+        <span className={ styles.emblem }><Cloud /></span>
+        <h2>{register ? "Создать аккаунт" : "Войти в FLAX"}</h2>
+        <p>Открывайте свои автоматы на любом компьютере.</p>
+        <label>Электронная почта<Textfield type="email" placeholder="name@example.com" autoComplete="email" required
+            value={ email } onChange={ (e) => setEmail(e.target.value) } /></label>
+        <label>Пароль<Textfield type="password" autoComplete={ register ? "new-password" : "current-password" }
+            minLength={ register ? 6 : undefined } required value={ password } onChange={ (e) => setPassword(e.target.value) } /></label>
+        {register && <label>Повторите пароль<Textfield type="password" autoComplete="new-password" required
+            value={ confirmation } onChange={ (e) => setConfirmation(e.target.value) } /></label>}
+        <Button disabled={ busy }>{busy ? "Подождите…" : register ? "Создать аккаунт" : "Войти"} <Arrow /></Button>
+        <button className={ styles.link } disabled={ busy } type="button" onClick={ () => {
+            setRegister(!register);
+            setPassword("");
+            setConfirmation("");
+        } }>{register ? "Уже есть аккаунт? Войти" : "Создать новый аккаунт"}</button>
+    </form>;
+}
+
+export default function ProjectsScene() {
+    const { openProject } = useTabs();
+    const { showSnackbar } = useSnackbar();
+    const [ location, setLocation ] = useState<keyof typeof libraries>("local");
+    const [ user, setUser ] = useState<User | null>(null);
     const [ rows, setRows ] = useState<ProjectSummary[]>([]);
     const [ revision, refresh ] = useState(0);
+    const [ loading, setLoading ] = useState(true);
+    const [ failed, setFailed ] = useState(false);
     const [ busy, setBusy ] = useState(false);
-    const [ message, setMessage ] = useState("");
     const [ editing, setEditing ] = useState("");
     const [ renamed, setRenamed ] = useState("");
     const [ deleting, setDeleting ] = useState("");
     const library = libraries[location];
     const available = location === "local" || Boolean(user);
+    const userId = user?.id;
+    const Icon = location === "local" ? Folder : Cloud;
 
     useEffect(() => {
-        const listener = cloud?.auth.onAuthStateChange((_event, session) => setUser(session?.user.id ?? null));
+        const listener = cloud?.auth.onAuthStateChange((_event, session) => setUser(session?.user ?? null));
         return () => listener?.data.subscription.unsubscribe();
     }, []);
 
     useEffect(() => {
         let active = true;
         setRows([]);
+        setFailed(false);
+        setLoading(available);
         setDeleting("");
         setEditing("");
         if (available) library.list().then((items) => {
             if (active) setRows(items);
-        }).catch((error) => { if (active) setMessage(error.message); });
+        }).catch((error) => {
+            if (active) {
+                setFailed(true);
+                showSnackbar("error", errorMessage(error));
+            }
+        }).finally(() => { if (active) setLoading(false); });
         return () => { active = false; };
-    }, [ available, library, revision, user ]);
+    }, [ available, library, revision, userId, showSnackbar ]);
 
-    async function run(action: () => Promise<void>) {
+    async function run(action: () => Promise<void>, success: string) {
         setBusy(true);
-        setMessage("");
         try {
             await action();
+            showSnackbar("success", success);
+            refresh((value) => value + 1);
         } catch (error) {
-            setMessage(error && typeof error === "object" && "message" in error ? String(error.message) : "Операция не выполнена");
+            showSnackbar("error", errorMessage(error));
         } finally {
             setBusy(false);
         }
     }
 
-    async function authenticate(register: boolean) {
-        if (!cloud) throw new Error("Supabase не настроен");
-        const credentials = { email, password };
-        const { data, error } = register ? await cloud.auth.signUp(credentials) : await cloud.auth.signInWithPassword(credentials);
-        if (error) throw error;
-        setPassword("");
-        if (!data.session) setMessage("Подтвердите адрес по ссылке из письма и войдите.");
-    }
-
-    return (
-        <main className={ styles.library }>
-            <h1>Мои проекты</h1>
+    return <section className={ styles.library }>
+        <div className={ styles.content }>
+            <header><h1>Мои проекты</h1>
+                {location === "cloud" && user && <div className={ styles.identity }><span>{user.email}</span>
+                    <Button variant="control" disabled={ busy } onClick={ () => run(async () => {
+                        const { error } = await cloud!.auth.signOut({ scope: "local" });
+                        if (error) throw error;
+                    }, "Вы вышли из аккаунта") }><Exit /> Выйти</Button>
+                </div>}
+            </header>
             <nav aria-label="Хранилище">
-                <button disabled={ busy } aria-pressed={ location === "local" } onClick={ () => { setLocation("local"); setMessage(""); } }>На компьютере</button>
-                <button disabled={ busy } aria-pressed={ location === "cloud" } onClick={ () => { setLocation("cloud"); setMessage(""); } }>В облаке</button>
-                {location === "cloud" && user && <button disabled={ busy } onClick={ () => run(async () => {
-                    const result = await cloud!.auth.signOut({ scope: "local" });
-                    if (result.error) throw result.error;
-                }) }>Выйти</button>}
+                <button disabled={ busy } aria-pressed={ location === "local" } onClick={ () => setLocation("local") }><Folder />На компьютере</button>
+                <button disabled={ busy } aria-pressed={ location === "cloud" } onClick={ () => setLocation("cloud") }><Cloud />В облаке</button>
             </nav>
-            {!available && <form onSubmit={ (e) => { e.preventDefault(); void run(() => authenticate(false)); } }>
-                <input aria-label="Электронная почта" placeholder="Электронная почта" type="email" required value={ email } onChange={ (e) => setEmail(e.target.value) } />
-                <input aria-label="Пароль" placeholder="Пароль" type="password" required value={ password } onChange={ (e) => setPassword(e.target.value) } />
-                <button disabled={ busy }>Войти</button>
-                <button disabled={ busy || !email || !password } type="button" onClick={ () => run(() => authenticate(true)) }>Зарегистрироваться</button>
-            </form>}
-            {available && editor && <form onSubmit={ (e) => {
-                e.preventDefault();
-                void run(async () => {
-                    await library.save({ id: editor.projectId, name: name.trim(), automaton_type: editor.type,
-                        model_data: editor.automaton, updated_at: new Date().toISOString() });
-                    if (!editor.savedPath) {
-                        updateTab({ ...editor, title: name.trim() });
-                        markDirty(editor.id, false);
-                    }
-                    refresh((value) => value + 1);
-                    setMessage("Проект сохранён");
-                });
-            } }>
-                <input aria-label="Название проекта" value={ name } required onChange={ (e) => setName(e.target.value) } />
-                <button disabled={ busy || !name.trim() }>Сохранить {location === "local" ? "на компьютере" : "в облако"}</button>
-            </form>}
-            <p role="status">{message}</p>
-            {available && rows.map((row) => (
-                <article key={ row.id }>
-                    <strong>{row.name}</strong><span>{row.automaton_type}</span>
-                    <time>{new Date(row.updated_at).toLocaleString("ru-RU")}</time>
-                    <button disabled={ busy } onClick={ () => run(async () => openProject(await library.get(row.id))) }>Открыть</button>
-                    {editing === row.id ? <form onSubmit={ (e) => {
+            {!available ? <AccountForm /> : <div className={ styles.list }>
+                {loading && <p role="status">Загрузка проектов…</p>}
+                {failed && <Button variant="control" onClick={ () => refresh((v) => v + 1) }>Повторить загрузку</Button>}
+                {!loading && !failed && !rows.length && <div className={ styles.empty }>
+                    <span className={ styles.emblem }><Icon /></span><h2>Пока нет проектов</h2>
+                    <p>В редакторе выберите «{location === "local" ? "Сохранить на компьютере" : "Сохранить в облако"}».</p>
+                </div>}
+                {rows.map((row) => <article key={ row.id }>
+                    <span className={ styles.emblem }>{row.automaton_type === "FA" ? <FA /> : <Mealy />}</span>
+                    <div className={ styles.details }><strong>{row.name}</strong>
+                        <small>{row.automaton_type} · {new Date(row.updated_at).toLocaleString("ru-RU")}</small>
+                    </div>
+                    {editing === row.id ? <form className={ styles.actions } onSubmit={ (e) => {
                         e.preventDefault();
-                        void run(async () => { await library.rename(row.id, renamed.trim()); refresh((value) => value + 1); });
+                        void run(() => library.rename(row.id, renamed.trim()), "Проект переименован");
                     } }>
-                        <input aria-label="Новое название" required value={ renamed } onChange={ (e) => setRenamed(e.target.value) } />
-                        <button disabled={ busy || !renamed.trim() }>Применить</button>
-                        <button type="button" onClick={ () => setEditing("") }>Отмена</button>
-                    </form> : <button disabled={ busy } onClick={ () => { setEditing(row.id); setRenamed(row.name); } }>Переименовать</button>}
-                    {deleting === row.id ? <>
-                        <button disabled={ busy } onClick={ () => run(async () => { await library.remove(row.id); refresh((value) => value + 1); }) }>
+                        <Textfield autoFocus aria-label="Новое название" required value={ renamed } onChange={ (e) => setRenamed(e.target.value) } />
+                        <Button disabled={ busy || !renamed.trim() }>Сохранить</Button>
+                        <Button type="button" variant="control" onClick={ () => setEditing("") }>Отмена</Button>
+                    </form> : deleting === row.id ? <div className={ styles.actions }>
+                        <Button disabled={ busy } className={ styles.danger } onClick={ () => run(() => library.remove(row.id), "Проект удалён") }>
                             {location === "local" ? "Удалить с компьютера" : "Удалить из облака"}
-                        </button>
-                        <button onClick={ () => setDeleting("") }>Отмена</button>
-                    </> : <button disabled={ busy } onClick={ () => setDeleting(row.id) }>Удалить</button>}
-                </article>
-            ))}
-        </main>
-    );
+                        </Button>
+                        <Button variant="control" onClick={ () => setDeleting("") }>Отмена</Button>
+                    </div> : <div className={ styles.actions }>
+                        <Button variant="control" disabled={ busy } onClick={ () => run(async () => openProject(await library.get(row.id)), "Проект открыт") }>Открыть <Arrow /></Button>
+                        <IconButton title="Переименовать" aria-label="Переименовать" disabled={ busy } onClick={ () => { setEditing(row.id); setRenamed(row.name); } }><Edit /></IconButton>
+                        <IconButton title="Удалить" aria-label="Удалить" disabled={ busy } onClick={ () => setDeleting(row.id) }><Trash /></IconButton>
+                    </div>}
+                </article>)}
+            </div>}
+        </div>
+    </section>;
 }

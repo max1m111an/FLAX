@@ -9,7 +9,7 @@ export default function ModelScene() {
     const { tabs } = useTabs();
     const { id } = useParams();
     const currentTab = tabs.find((tab) => String(tab.id) === id);
-    if (!currentTab || currentTab.type === "SETTINGS") {
+    if (!currentTab || !("automaton" in currentTab)) {
         return <div className={ styles.modelContainer }>Вкладка не найдена</div>;
     }
     return (

@@ -36,7 +36,7 @@ export default function MainControlWidget() {
     };
     return (
         <div className={ styles.controlWrapper }>
-            <NavLink className={ styles.controlButton } to={ ROUTES.PROJECTS }>Мои проекты</NavLink>
+            <NavLink className={ styles.controlButton } to={ ROUTES.PROJECTS }><FolderOpen />Мои проекты</NavLink>
             <button className={ styles.openFileButton } onClick={ selectFile }>
                 <FolderOpen />
                 Открыть файл (.jff)

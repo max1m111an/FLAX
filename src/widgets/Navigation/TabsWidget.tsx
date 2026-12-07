@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { ROUTES } from "@/configs/RoutesConst.ts";
 import { NavLink } from "react-router-dom";
+import { tabPath } from "@/utils/tabFactory.ts";
 import HomeIcon from "@/assets/svg/Home.svg?react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import Plus from "@/assets/svg/Plus.svg?react";
@@ -22,40 +23,20 @@ export default function TabsWidget() {
                 <HomeIcon />
                 Главная
             </NavLink>
-            {tabs.map((tab) => {
-                return tab.type !== "SETTINGS" ? (
-                    <NavLink
-                        key={ tab.id }
-                        to={ `/models/${tab.id}` }
-                        className={ ({ isActive }) => clsx(styles.tab, isActive && styles.active) }>
-                        <tab.icon />
-                        <span className={ clsx(styles.title, dirtyTabs.has(tab.id) && styles.isDirty) }>
-                            {tab.title}
-                        </span>
-                        <Cancel
-                            className={ styles.cancelIcon }
-                            onClick={ (e) => {
-                                e.preventDefault();
-                                e.stopPropagation();
-                                removeTab(tab);
-                            } }
-                        />
-                    </NavLink>
-                ) : (
-                    <NavLink key={ tab.id } to={ "/settings" }
-                        className={ ({ isActive }) => clsx(styles.tab, isActive && styles.active) }>
-                        <tab.icon />
+            {tabs.map((tab) => (
+                <NavLink key={ tab.id } to={ tabPath(tab) }
+                    className={ ({ isActive }) => clsx(styles.tab, isActive && styles.active) }>
+                    <tab.icon />
+                    <span className={ clsx(styles.title, typeof tab.id === "number" && dirtyTabs.has(tab.id) && styles.isDirty) }>
                         {tab.title}
-                        <Cancel
-                            className={ styles.cancelIcon }
-                            onClick={ (e) => {
-                                e.preventDefault();
-                                e.stopPropagation();
-                                removeTab(tab);
-                            } }
-                        />
-                    </NavLink>);
-            })}
+                    </span>
+                    <Cancel className={ styles.cancelIcon } onClick={ (event) => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        removeTab(tab);
+                    } } />
+                </NavLink>
+            ))}
 
             <DropdownMenu.Root>
                 <DropdownMenu.Trigger className={ styles.plusButton }>

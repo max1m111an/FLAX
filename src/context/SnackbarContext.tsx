@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState } from "react";
+import React, { createContext, useContext, useState, useCallback } from "react";
 import { Snackbar } from "@/components/Snackbar/Snackbar";
 interface AlertContextType {
     showSnackbar: (type: "warning" | "success" | "error", message: string) => void;
@@ -13,9 +13,9 @@ export const SnackbarProvider = ({ children }: { children: React.ReactNode }) =>
         message: string;
     } | null>(null);
 
-    const showSnackbar = (type: "warning" | "success" | "error", message: string) => {
+    const showSnackbar = useCallback((type: "warning" | "success" | "error", message: string) => {
         setAlertData({ id: Date.now(), type, message });
-    };
+    }, []);
 
     return (
         <SnackbarContext.Provider value={ { showSnackbar } }>

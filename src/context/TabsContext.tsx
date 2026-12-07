@@ -8,7 +8,8 @@ import { ConfirmCloseModal } from "@/components/ConfirmCloseModal/ConfirmCloseMo
 import { Model } from "@/types/Automaton.ts";
 import { AppTab, NavigationTab, SettingsTab } from "@/types/Tabs.ts";
 import { modelServiceRegistry } from "@/services/ModelServiceRegistry.ts";
-import { buildTab } from "@/utils/tabFactory.ts";
+import Folder from "@/assets/svg/FolderOpen.svg?react";
+import { buildTab, tabPath } from "@/utils/tabFactory.ts";
 import { models } from "@/data/Models.ts";
 import { jffService } from "@/services/jffService.ts";
 import { isDirty, markDirty } from "@/services/dirtyState.ts";
@@ -36,6 +37,16 @@ export const TabsProvider = ({ children }: { children: ReactNode }) => {
     const navigate = useNavigate();
     const location = useLocation();
     const { addFile } = useRecentFiles();
+
+    const [ previousPath, setPreviousPath ] = useState("");
+    if (previousPath !== location.pathname) {
+        setPreviousPath(location.pathname);
+        if (location.pathname === ROUTES.PROJECTS) {
+            setTabs((prev) => prev.some((tab) => tab.type === "PROJECTS") ? prev : [
+                ...prev, { id: "projects", type: "PROJECTS", title: "Мои проекты", icon: Folder, savedPath: null },
+            ]);
+        }
+    }
 
     const addTab = async (model: Model): Promise<AppTab | void> => {
         try {
@@ -131,7 +142,7 @@ export const TabsProvider = ({ children }: { children: ReactNode }) => {
     };
 
     const closeTab = async (self_tab: NavigationTab): Promise<void> => {
-        if (self_tab.type === "SETTINGS") {
+        if (!("automaton" in self_tab)) {
             removeTabFromState(self_tab);
             return;
         }
@@ -147,12 +158,10 @@ export const TabsProvider = ({ children }: { children: ReactNode }) => {
         const newTabs = tabs.filter((tab) => tab.id !== self_tab.id);
         setTabs(newTabs);
 
-        const tabPath = self_tab.type === "SETTINGS" ? ROUTES.SETTINGS : `/models/${self_tab.id}`;
-        if (location.pathname === tabPath) {
+        if (location.pathname === tabPath(self_tab)) {
             if (newTabs.length > 0) {
                 const lastTab = newTabs[newTabs.length - 1];
-                const navigatePath = lastTab.type === "SETTINGS" ? ROUTES.SETTINGS : `/models/${lastTab.id}`;
-                navigate(navigatePath);
+                navigate(tabPath(lastTab));
             } else {
                 navigate(ROUTES.MAIN);
             }
@@ -160,7 +169,7 @@ export const TabsProvider = ({ children }: { children: ReactNode }) => {
     };
 
     const removeTab = (self_tab: NavigationTab): void => {
-        if (self_tab.type !== "SETTINGS" && isDirty(self_tab.id)) {
+        if ("automaton" in self_tab && isDirty(self_tab.id)) {
             setPendingCloseTab(self_tab);
             return;
         }

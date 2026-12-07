@@ -1,5 +1,7 @@
-import { useNavigate } from "react-router-dom";
-import { ROUTES } from "@/configs/RoutesConst.ts";
+import { useRef, useState } from "react";
+import type { libraries } from "@/services/projects.ts";
+import { useSnackbar } from "@/context/SnackbarContext.tsx";
+import Upload from "@/assets/svg/Uploud.svg?react";
 import Circle from "@/assets/svg/Circle.svg?react";
 import ArrowUpRight from "@/assets/svg/ArrowUpRight.svg?react";
 import Trashcan from "@/assets/svg/Trashcan.svg?react";
@@ -14,14 +16,37 @@ import styles from "../../scenes/ModelScene.module.scss";
 import { useCurrentTab, useTabs } from "@/context/TabsContext.tsx";
 import { useRecentFiles } from "@/context/RecentFilesContext.tsx";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { isDirty } from "@/services/dirtyState.ts";
+import { isDirty, markDirty } from "@/services/dirtyState.ts";
 
 
 export default function ModelControlWidget() {
-    const navigate = useNavigate();
+    const { showSnackbar } = useSnackbar();
+    const [ saving, setSaving ] = useState(false);
     const currentTab = useCurrentTab();
     const { updateTab, saveTab } = useTabs();
     const { addFile } = useRecentFiles();
+
+    const latestTab = useRef(currentTab);
+    latestTab.current = currentTab;
+
+    async function saveProject(destination: keyof typeof libraries) {
+        setSaving(true);
+        try {
+            const { cloud, libraries } = await import("@/services/projects.ts");
+            if (destination === "cloud" && !(await cloud?.auth.getSession())?.data.session) {
+                showSnackbar("warning", "Для сохранения войдите в аккаунт в разделе «Мои проекты → В облаке»");
+                return;
+            }
+            await libraries[destination].save({ id: currentTab.projectId, name: currentTab.title,
+                automaton_type: currentTab.type, model_data: currentTab.automaton, updated_at: new Date().toISOString() });
+            if (!currentTab.savedPath && latestTab.current.automaton === currentTab.automaton) markDirty(currentTab.id, false);
+            showSnackbar("success", destination === "local" ? "Проект сохранён на компьютере" : "Проект сохранён в облаке");
+        } catch (error) {
+            showSnackbar("error", error && typeof error === "object" && "message" in error ? String(error.message) : "Не удалось сохранить проект");
+        } finally {
+            setSaving(false);
+        }
+    }
 
     const handleSaveJFF = async () => {
         if (currentTab?.isSaved && !isDirty(currentTab.id)) {
@@ -103,14 +128,17 @@ export default function ModelControlWidget() {
 
                     <DropdownMenu.Content className={ styles.dropdown }>
                         <DropdownMenu.Group>
-                            <DropdownMenu.Item className={ styles.item } onSelect={ () => navigate(`${ROUTES.PROJECTS}?tab=${currentTab.id}`) }>
-                                Сохранить в библиотеку
+                            <DropdownMenu.Item className={ styles.item } disabled={ saving } onSelect={ () => saveProject("local") }>
+                                <Save /> Сохранить на компьютере
+                            </DropdownMenu.Item>
+                            <DropdownMenu.Item className={ styles.item } disabled={ saving } onSelect={ () => saveProject("cloud") }>
+                                <Upload /> Сохранить в облако
                             </DropdownMenu.Item>
                             <DropdownMenu.Item className={ styles.item } onClick={ handleSaveJFF }>
-                                Сохранить
+                                Сохранить файл .jff
                             </DropdownMenu.Item>
                             <DropdownMenu.Item className={ styles.item } onClick={ handleSaveAsJFF }>
-                                Сохранить как
+                                Сохранить файл .jff как
                             </DropdownMenu.Item>
                         </DropdownMenu.Group>
                     </DropdownMenu.Content>

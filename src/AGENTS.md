@@ -37,7 +37,9 @@
 - Новую npm-зависимость тоже не ставить самостоятельно, а указать, что её нужно
   добавить в `../package.json`.
 
-Библиотека проектов доступна по `/projects`. Локальные копии сохраняются через Express
+Библиотека проектов открывается отдельной вкладкой по `/projects`. Команды сохранения
+на компьютере и в облаке выполняются в редакторе и показывают Snackbar. Вход,
+регистрация и выход доступны в облачном разделе библиотеки. Локальные копии сохраняются через Express
 в SQLite, облачные — через Supabase Auth и PostgreSQL. `projectId` — постоянный UUID.
 `restoreProject` восстанавливает состояния и переходы с новыми идентификаторами редактора.
 
@@ -295,7 +297,7 @@ FA вводится через пробелы или переносы строк
   `activeControl: "move" | "edge" | "node" | "trashcan"`, `activePanel`,
   `selectedState`, `selectedTransition` (`TraceHighlight[]`), `selectedNodeId`,
   `testMode`, `testInput`, `pendingTestLine`, `pendingTraces`;
-  `AppTab = FATab`. Панель навигации использует `NavigationTab = AppTab | SettingsTab`.
+  `AppTab = FATab`. Панель навигации использует `NavigationTab = AppTab | SettingsTab | ProjectsTab`.
   У вкладки настроек строковый идентификатор `"settings"`. Вкладка автомата создаётся через `utils/tabFactory.buildTab`.
 
 ### 7.5. Запросы (`types/api/*.ts`)

@@ -43,5 +43,10 @@ export interface SettingsTab {
     savedPath: null;
 }
 
-export type NavigationTab = AppTab | SettingsTab;
+export interface ProjectsTab extends Omit<SettingsTab, "type" | "id"> {
+    id: "projects";
+    type: "PROJECTS";
+}
+
+export type NavigationTab = AppTab | SettingsTab | ProjectsTab;
 export type ActiveControl = "move" | "edge" | "node" | "trashcan";

@@ -1,7 +1,14 @@
 import { AutomatonModel } from "@/types/Automaton";
-import { AppTab } from "@/types/Tabs";
+import { ROUTES } from "@/configs/RoutesConst.ts";
+import { AppTab, NavigationTab } from "@/types/Tabs";
 import { ComponentType, SVGProps } from "react";
 import { AutomatonType } from "@/types/Payloads.ts";
+
+export function tabPath(tab: NavigationTab) {
+    if (tab.type === "SETTINGS") return ROUTES.SETTINGS;
+    if (tab.type === "PROJECTS") return ROUTES.PROJECTS;
+    return `/models/${tab.id}`;
+}
 
 export const buildTab = (
     automaton: AutomatonModel,
