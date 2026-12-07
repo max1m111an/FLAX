@@ -14,7 +14,11 @@ import { jffService } from "@/services/jffService.ts";
 import { isDirty, markDirty } from "@/services/dirtyState.ts";
 
 
+import { Project } from "@/services/projects.ts";
+import { restoreProject } from "@/services/restoreProject.ts";
+
 interface TabsContextProps {
+    openProject: (project: Project) => Promise<void>;
     tabs: NavigationTab[];
     addTab: (model: Model, type?: string) => Promise<AppTab | void>;
     openSettingsTab: (icon: SettingsTab["icon"]) => void;
@@ -56,6 +60,15 @@ export const TabsProvider = ({ children }: { children: ReactNode }) => {
         const settingsTab: SettingsTab = { id: "settings", title: "Настройки", type: "SETTINGS", savedPath: null, icon };
         setTabs((prev) => prev.some((tab) => tab.type === "SETTINGS") ? prev : [ ...prev, settingsTab ]);
         navigate(ROUTES.SETTINGS);
+    };
+
+    const openProject = async (project: Project) => {
+        const model = models.find((entry) => entry.type === project.automaton_type);
+        if (!model) throw new Error("Неизвестный тип автомата");
+        const restored = await restoreProject(project);
+        const tab = { ...buildTab(restored, model.icon, model.type), projectId: project.id };
+        setTabs((prev) => [ ...prev, tab ]);
+        navigate(`/models/${tab.id}`);
     };
 
     const loadTab = async (path: string) => {
@@ -174,7 +187,7 @@ export const TabsProvider = ({ children }: { children: ReactNode }) => {
     };
 
     return (
-        <TabsContext.Provider value={ { tabs, addTab, removeTab, updateTab, loadTab, openSettingsTab, saveTab } }>
+        <TabsContext.Provider value={ { tabs, addTab, removeTab, updateTab, loadTab, openProject, openSettingsTab, saveTab } }>
             {children}
             {pendingCloseTab && (
                 <ConfirmCloseModal

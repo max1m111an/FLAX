@@ -12,6 +12,7 @@ export const buildTab = (
 ): AppTab => {
     return {
         id: automaton.id,
+        projectId: crypto.randomUUID(),
         type,
         title: automaton.name,
         icon,

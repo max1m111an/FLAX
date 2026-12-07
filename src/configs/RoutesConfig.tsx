@@ -11,6 +11,7 @@ export const routesConfig = [
     {
         element: <MainLayout />,
         children: [
+            { path: ROUTES.PROJECTS, lazy: async () => ({ Component: (await import("@/scenes/ProjectsScene.tsx")).default }) },
             {
                 path: ROUTES.MAIN,
                 element: <MainScene />,

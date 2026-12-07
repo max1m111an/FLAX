@@ -1,0 +1,23 @@
+.library {
+    padding: 2rem;
+    overflow: auto;
+    color: var(--text-primary);
+    form, nav, article, header {
+        display: flex;
+        flex-wrap: wrap;
+        gap: .75rem;
+        align-items: center;
+        margin: 1rem 0;
+    }
+    input, button {
+        font: inherit;
+        padding: .5rem .75rem;
+        border-radius: .4rem;
+        border: 1px solid currentColor;
+        background: var(--bg-base);
+        color: inherit;
+    }
+    button { cursor: pointer; }
+    button[aria-pressed="true"] { font-weight: bold; text-decoration: underline; }
+    article strong { min-width: 12rem; }
+}

@@ -1,3 +1,5 @@
+import { useNavigate } from "react-router-dom";
+import { ROUTES } from "@/configs/RoutesConst.ts";
 import Circle from "@/assets/svg/Circle.svg?react";
 import ArrowUpRight from "@/assets/svg/ArrowUpRight.svg?react";
 import Trashcan from "@/assets/svg/Trashcan.svg?react";
@@ -16,6 +18,7 @@ import { isDirty } from "@/services/dirtyState.ts";
 
 
 export default function ModelControlWidget() {
+    const navigate = useNavigate();
     const currentTab = useCurrentTab();
     const { updateTab, saveTab } = useTabs();
     const { addFile } = useRecentFiles();
@@ -100,6 +103,9 @@ export default function ModelControlWidget() {
 
                     <DropdownMenu.Content className={ styles.dropdown }>
                         <DropdownMenu.Group>
+                            <DropdownMenu.Item className={ styles.item } onSelect={ () => navigate(`${ROUTES.PROJECTS}?tab=${currentTab.id}`) }>
+                                Сохранить в библиотеку
+                            </DropdownMenu.Item>
                             <DropdownMenu.Item className={ styles.item } onClick={ handleSaveJFF }>
                                 Сохранить
                             </DropdownMenu.Item>

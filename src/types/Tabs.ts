@@ -19,6 +19,7 @@ export interface BaseTab {
 }
 
 export interface FATab extends BaseTab{
+    projectId: string;
     automaton: AutomatonModel;
     activeControl: ActiveControl;
     activePanel: string | null;
