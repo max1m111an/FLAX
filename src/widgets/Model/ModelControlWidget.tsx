@@ -1,4 +1,7 @@
 import { useRef, useState } from "react";
+import { Modal } from "@/components/Modal/Modal.tsx";
+import { Button } from "@/components/ui/Button/Button.tsx";
+import { Textfield } from "@/components/ui/Textfield/Textfield.tsx";
 import type { libraries } from "@/services/projects.ts";
 import { useSnackbar } from "@/context/SnackbarContext.tsx";
 import Upload from "@/assets/svg/Uploud.svg?react";
@@ -22,14 +25,23 @@ import { isDirty, markDirty } from "@/services/dirtyState.ts";
 export default function ModelControlWidget() {
     const { showSnackbar } = useSnackbar();
     const [ saving, setSaving ] = useState(false);
+    const [ destination, setDestination ] = useState<keyof typeof libraries | null>(null);
+    const [ name, setName ] = useState("");
     const currentTab = useCurrentTab();
-    const { updateTab, saveTab } = useTabs();
+    const { updateTab, saveTab, renameProjectTab } = useTabs();
     const { addFile } = useRecentFiles();
 
     const latestTab = useRef(currentTab);
     latestTab.current = currentTab;
 
-    async function saveProject(destination: keyof typeof libraries) {
+    function requestSave(target: keyof typeof libraries) {
+        setName(currentTab.title);
+        setDestination(target);
+    }
+
+    async function saveProject() {
+        const title = name.trim();
+        if (!destination || !title || saving) return;
         setSaving(true);
         try {
             const { cloud, libraries } = await import("@/services/projects.ts");
@@ -37,8 +49,10 @@ export default function ModelControlWidget() {
                 showSnackbar("warning", "Для сохранения войдите в аккаунт в разделе «Мои проекты → В облаке»");
                 return;
             }
-            await libraries[destination].save({ id: currentTab.projectId, name: currentTab.title,
+            await libraries[destination].save({ id: currentTab.projectId, name: title,
                 automaton_type: currentTab.type, model_data: currentTab.automaton, updated_at: new Date().toISOString() });
+            renameProjectTab(currentTab.projectId, title);
+            setDestination(null);
             if (!currentTab.savedPath && latestTab.current.automaton === currentTab.automaton) markDirty(currentTab.id, false);
             showSnackbar("success", destination === "local" ? "Проект сохранён на компьютере" : "Проект сохранён в облаке");
         } catch (error) {
@@ -65,6 +79,16 @@ export default function ModelControlWidget() {
     };
     return (
         <div className={ styles.modelLeftControlWrapper }>
+            <Modal isOpen={ destination !== null } onClose={ () => { if (!saving) setDestination(null); } }>
+                <form role="dialog" aria-modal="true" aria-labelledby="save-project-title" className={ styles.saveProjectForm }
+                    onSubmit={ (e) => { e.preventDefault(); void saveProject(); } }>
+                    <h2 id="save-project-title">{destination === "cloud" ? "Сохранить в облако" : "Сохранить на компьютере"}</h2>
+                    <label>Название проекта<Textfield autoFocus required value={ name }
+                        onFocus={ (e) => e.target.select() } onChange={ (e) => setName(e.target.value) } /></label>
+                    <footer><Button type="button" variant="control" disabled={ saving } onClick={ () => setDestination(null) }>Отмена</Button>
+                        <Button disabled={ saving || !name.trim() }>Сохранить</Button></footer>
+                </form>
+            </Modal>
             <div className={ styles.modelTopGroup }>
                 {/*<Cursor
                     className={ clsx(styles.modelControlIcon, currentTab?.activeControl == "cursor" && styles.active) }
@@ -126,12 +150,12 @@ export default function ModelControlWidget() {
                         <Save />
                     </DropdownMenu.Trigger>
 
-                    <DropdownMenu.Content className={ styles.dropdown }>
+                    <DropdownMenu.Content className={ styles.dropdown } onCloseAutoFocus={ (e) => { if (destination) e.preventDefault(); } }>
                         <DropdownMenu.Group>
-                            <DropdownMenu.Item className={ styles.item } disabled={ saving } onSelect={ () => saveProject("local") }>
+                            <DropdownMenu.Item className={ styles.item } disabled={ saving } onSelect={ () => requestSave("local") }>
                                 <Save /> Сохранить на компьютере
                             </DropdownMenu.Item>
-                            <DropdownMenu.Item className={ styles.item } disabled={ saving } onSelect={ () => saveProject("cloud") }>
+                            <DropdownMenu.Item className={ styles.item } disabled={ saving } onSelect={ () => requestSave("cloud") }>
                                 <Upload /> Сохранить в облако
                             </DropdownMenu.Item>
                             <DropdownMenu.Item className={ styles.item } onClick={ handleSaveJFF }>

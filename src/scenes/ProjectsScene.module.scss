@@ -4,8 +4,7 @@
   background: var(--bg-base);
   color: var(--text-primary);
 
-  h1, h2, p { margin: 0; }
-  h1 { font-size: 30px; letter-spacing: -.035em; }
+  h2, p { margin: 0; }
   h2 { font-size: 21px; }
   p, small { color: var(--text-secondary); line-height: 1.5; }
   svg { width: 18px; height: 18px; flex-shrink: 0; }
@@ -17,8 +16,7 @@
   max-width: 1000px;
   margin: 0 auto;
   padding: clamp(24px, 5vw, 64px);
-  header, nav, article, .identity, .actions { display: flex; align-items: center; gap: 12px; }
-  header { justify-content: space-between; min-height: 48px; }
+  nav, article, .identity, .actions { display: flex; align-items: center; gap: 12px; }
   nav {
     margin: 20px 0 28px;
     padding-bottom: 16px;
@@ -49,9 +47,9 @@
   background: var(--accent-bg); color: var(--accent-primary);
   svg { width: 23px; height: 23px; }
 }
-.identity { color: var(--text-secondary); font-size: 14px; }
+.identity { margin-left: auto; color: var(--text-secondary); font-size: 14px; }
 .identity button, .actions button { width: auto; white-space: nowrap; padding: 8px 12px; }
-.actions input { max-width: 180px; }
+.details input { min-width: 0; box-sizing: border-box; }
 .actions .danger { color: var(--red-main); border-color: var(--red-main); }
 .empty { padding: 44px 20px; text-align: center; }
 .empty h2 { margin: 14px 0 6px; }

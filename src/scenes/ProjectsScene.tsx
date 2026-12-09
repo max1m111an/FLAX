@@ -75,7 +75,7 @@ function AccountForm() {
 }
 
 export default function ProjectsScene() {
-    const { openProject } = useTabs();
+    const { openProject, renameProjectTab } = useTabs();
     const { showSnackbar } = useSnackbar();
     const [ location, setLocation ] = useState<keyof typeof libraries>("local");
     const [ user, setUser ] = useState<User | null>(null);
@@ -130,17 +130,15 @@ export default function ProjectsScene() {
 
     return <section className={ styles.library }>
         <div className={ styles.content }>
-            <header><h1>Мои проекты</h1>
+            <nav aria-label="Хранилище">
+                <button disabled={ busy } aria-pressed={ location === "local" } onClick={ () => setLocation("local") }><Folder />На компьютере</button>
+                <button disabled={ busy } aria-pressed={ location === "cloud" } onClick={ () => setLocation("cloud") }><Cloud />В облаке</button>
                 {location === "cloud" && user && <div className={ styles.identity }><span>{user.email}</span>
                     <Button variant="control" disabled={ busy } onClick={ () => run(async () => {
                         const { error } = await cloud!.auth.signOut({ scope: "local" });
                         if (error) throw error;
                     }, "Вы вышли из аккаунта") }><Exit /> Выйти</Button>
                 </div>}
-            </header>
-            <nav aria-label="Хранилище">
-                <button disabled={ busy } aria-pressed={ location === "local" } onClick={ () => setLocation("local") }><Folder />На компьютере</button>
-                <button disabled={ busy } aria-pressed={ location === "cloud" } onClick={ () => setLocation("cloud") }><Cloud />В облаке</button>
             </nav>
             {!available ? <AccountForm /> : <div className={ styles.list }>
                 {loading && <p role="status">Загрузка проектов…</p>}
@@ -151,14 +149,20 @@ export default function ProjectsScene() {
                 </div>}
                 {rows.map((row) => <article key={ row.id }>
                     <span className={ styles.emblem }>{row.automaton_type === "FA" ? <FA /> : <Mealy />}</span>
-                    <div className={ styles.details }><strong>{row.name}</strong>
+                    <div className={ styles.details }>
+                        {editing === row.id ? <Textfield autoFocus form={ `rename-${row.id}` } aria-label="Новое название"
+                            required value={ renamed } onFocus={ (e) => e.target.select() }
+                            onKeyDown={ (e) => { if (e.key === "Escape") setEditing(""); } }
+                            onChange={ (e) => setRenamed(e.target.value) } /> : <strong>{row.name}</strong>}
                         <small>{row.automaton_type} · {new Date(row.updated_at).toLocaleString("ru-RU")}</small>
                     </div>
-                    {editing === row.id ? <form className={ styles.actions } onSubmit={ (e) => {
+                    {editing === row.id ? <form id={ `rename-${row.id}` } className={ styles.actions } onSubmit={ (e) => {
                         e.preventDefault();
-                        void run(() => library.rename(row.id, renamed.trim()), "Проект переименован");
+                        void run(async () => {
+                            await library.rename(row.id, renamed.trim());
+                            renameProjectTab(row.id, renamed.trim());
+                        }, "Проект переименован");
                     } }>
-                        <Textfield autoFocus aria-label="Новое название" required value={ renamed } onChange={ (e) => setRenamed(e.target.value) } />
                         <Button disabled={ busy || !renamed.trim() }>Сохранить</Button>
                         <Button type="button" variant="control" onClick={ () => setEditing("") }>Отмена</Button>
                     </form> : deleting === row.id ? <div className={ styles.actions }>
@@ -167,7 +171,7 @@ export default function ProjectsScene() {
                         </Button>
                         <Button variant="control" onClick={ () => setDeleting("") }>Отмена</Button>
                     </div> : <div className={ styles.actions }>
-                        <Button variant="control" disabled={ busy } onClick={ () => run(async () => openProject(await library.get(row.id)), "Проект открыт") }>Открыть <Arrow /></Button>
+                        <Button variant="control" disabled={ busy } onClick={ () => run(() => openProject(row.id, () => library.get(row.id)), "Проект открыт") }>Открыть <Arrow /></Button>
                         <IconButton title="Переименовать" aria-label="Переименовать" disabled={ busy } onClick={ () => { setEditing(row.id); setRenamed(row.name); } }><Edit /></IconButton>
                         <IconButton title="Удалить" aria-label="Удалить" disabled={ busy } onClick={ () => setDeleting(row.id) }><Trash /></IconButton>
                     </div>}

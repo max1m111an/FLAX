@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, ReactNode } from "react";
+import { createContext, useContext, useRef, useState, ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { ROUTES } from "@/configs/RoutesConst.ts";
 import { save } from "@tauri-apps/plugin-dialog";
@@ -19,7 +19,8 @@ import { Project } from "@/services/projects.ts";
 import { restoreProject } from "@/services/restoreProject.ts";
 
 interface TabsContextProps {
-    openProject: (project: Project) => Promise<void>;
+    renameProjectTab: (projectId: string, title: string) => void;
+    openProject: (id: string, load: () => Promise<Project>) => Promise<void>;
     tabs: NavigationTab[];
     addTab: (model: Model, type?: string) => Promise<AppTab | void>;
     openSettingsTab: (icon: SettingsTab["icon"]) => void;
@@ -73,31 +74,44 @@ export const TabsProvider = ({ children }: { children: ReactNode }) => {
         navigate(ROUTES.SETTINGS);
     };
 
-    const openProject = async (project: Project) => {
-        const model = models.find((entry) => entry.type === project.automaton_type);
-        if (!model) throw new Error("Неизвестный тип автомата");
-        const restored = await restoreProject(project);
-        const tab = { ...buildTab(restored, model.icon, model.type), projectId: project.id };
-        setTabs((prev) => [ ...prev, tab ]);
-        navigate(`/models/${tab.id}`);
+    const pendingOpens = useRef(new Map<string, Promise<AppTab>>());
+
+    const openOnce = async (key: string, existing: NavigationTab | undefined, load: () => Promise<AppTab>) => {
+        if (existing) {
+            navigate(tabPath(existing));
+            return;
+        }
+        let pending = pendingOpens.current.get(key);
+        if (!pending) {
+            pending = load().then((tab) => {
+                setTabs((prev) => [ ...prev, tab ]);
+                return tab;
+            }).finally(() => pendingOpens.current.delete(key));
+            pendingOpens.current.set(key, pending);
+        }
+        navigate(tabPath(await pending));
     };
 
-    const loadTab = async (path: string) => {
-        const response = await jffService.loadJff({ path });
-        const currentModel = models.find((model) => model.type === response.data.automatonType);
+    const openProject = (id: string, load: () => Promise<Project>) => openOnce(
+        `project:${id}`, tabs.find((tab) => "automaton" in tab && tab.projectId === id), async () => {
+            const project = await load();
+            const model = models.find((entry) => entry.type === project.automaton_type);
+            if (!model) throw new Error("Неизвестный тип автомата");
+            const restored = await restoreProject(project);
+            return { ...buildTab(restored, model.icon, model.type), projectId: project.id, title: project.name };
+        },
+    );
 
-        if (!response.data) {
-            throw new Error("Ошибка загрузки: бэкенд не вернул данные автомата");
-        }
-        if (!currentModel) {
-            throw new Error("Ошибка загрузки: бэкенд не вернул данные автомата");
-        }
-        const newTab = buildTab(response.data, currentModel?.icon, currentModel.type, true, path);
-        navigate(`/models/${newTab.id}`);
+    const loadTab = (path: string) => openOnce(`file:${path}`, tabs.find((tab) => tab.savedPath === path), async () => {
+        const { data } = await jffService.loadJff({ path });
+        const model = models.find((entry) => entry.type === data?.automatonType);
+        if (!model) throw new Error("Неизвестный тип автомата");
+        addFile(path, model.type);
+        return buildTab(data, model.icon, model.type, true, path);
+    });
 
-        addFile(path, currentModel.type);
-        setTabs((prev) => [ ...prev, newTab ]);
-
+    const renameProjectTab = (projectId: string, title: string) => {
+        setTabs((prev) => prev.map((tab) => "automaton" in tab && tab.projectId === projectId ? { ...tab, title } : tab));
     };
 
     const updateTab = (updatedTab: AppTab) => {
@@ -196,7 +210,7 @@ export const TabsProvider = ({ children }: { children: ReactNode }) => {
     };
 
     return (
-        <TabsContext.Provider value={ { tabs, addTab, removeTab, updateTab, loadTab, openProject, openSettingsTab, saveTab } }>
+        <TabsContext.Provider value={ { tabs, addTab, removeTab, updateTab, loadTab, openProject, renameProjectTab, openSettingsTab, saveTab } }>
             {children}
             {pendingCloseTab && (
                 <ConfirmCloseModal
