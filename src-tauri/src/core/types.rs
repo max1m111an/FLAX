@@ -6,7 +6,39 @@ use std::collections::HashSet;
 use serde::{Deserialize, Serialize};
 
 /// Символ эпсилон-перехода. Никогда не входит во входной алфавит.
-pub const EPSILON: char = '$';
+pub const EPSILON: &str = "$";
+
+/// Проверяет, что метка перехода непустая, и возвращает её строкой.
+///
+/// Метка может содержать любое число символов: переход читает её целиком как
+/// один фрагмент входной цепочки (как в JFLAP). `what` описывает поле в
+/// сообщении об ошибке.
+pub fn check_label(text: &str, what: &str) -> Result<String, String> {
+    if text.is_empty() {
+        return Err(format!("{} '{}' не может быть пустым", what, text));
+    }
+    Ok(text.to_string())
+}
+
+/// Проверяет, что метка `label` целиком совпадает с фрагментом входа `input`,
+/// начинающимся с позиции `pos`, и возвращает позицию сразу после прочитанной
+/// метки. Пустая метка не совпадает никогда; eps-метка `$` не сдвигает позицию.
+pub fn match_label(input: &[String], pos: usize, label: &str) -> Option<usize> {
+    if label.is_empty() {
+        return None;
+    }
+    if label == EPSILON {
+        return Some(pos);
+    }
+    let mut next = pos;
+    for ch in label.chars() {
+        if input.get(next) != Some(&ch.to_string()) {
+            return None;
+        }
+        next += 1;
+    }
+    Some(next)
+}
 
 // ---------------------------------------------------------------------------
 // Serde DTO (контракт сериализации с фронтендом)
@@ -29,9 +61,9 @@ pub struct TransitionData {
     pub id: i32,
     pub from: i32,
     pub to: i32,
-    pub symbol: char,
+    pub symbol: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub output: Option<char>,
+    pub output: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -61,14 +93,15 @@ impl Default for AutomatonType {
     }
 }
 
-/// Собирает входной алфавит из переходов: уникальные не-eps `symbol` в порядке
-/// первого появления.
-pub fn alphabet_from_transitions(transitions: &[TransitionData]) -> Vec<char> {
-    let mut seen: HashSet<char> = HashSet::new();
-    let mut alphabet: Vec<char> = Vec::new();
+/// Собирает входной алфавит из переходов: уникальные не-eps метки `symbol` в
+/// порядке первого появления. Метка — это целиком читаемая переходом строка,
+/// а не один символ.
+pub fn alphabet_from_transitions(transitions: &[TransitionData]) -> Vec<String> {
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut alphabet: Vec<String> = Vec::new();
     for t in transitions {
-        if t.symbol != EPSILON && seen.insert(t.symbol) {
-            alphabet.push(t.symbol);
+        if t.symbol != EPSILON && seen.insert(t.symbol.clone()) {
+            alphabet.push(t.symbol.clone());
         }
     }
     alphabet
@@ -78,7 +111,7 @@ impl AutomatonData {
     /// Входной алфавит, выведенный из переходов (единый источник правды —
     /// отдельное поле не хранится; алфавит всегда отражает текущие переходы).
     #[allow(dead_code)]
-    pub fn get_alphabet(&self) -> Vec<char> {
+    pub fn get_alphabet(&self) -> Vec<String> {
         alphabet_from_transitions(&self.transitions)
     }
 }
@@ -102,7 +135,7 @@ pub struct LoadedFile {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RunStep {
     pub from: i32,
-    pub symbol: char,
+    pub symbol: String,
     pub to: i32,
 }
 
@@ -116,9 +149,9 @@ pub struct Trace {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MealyRunStep {
     pub from: i32,
-    pub symbol: char,
+    pub symbol: String,
     pub to: i32,
-    pub output: char,
+    pub output: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -143,4 +176,3 @@ pub struct LineTest {
     pub isFinal: bool,
     pub correctSymbols: usize,
 }
-

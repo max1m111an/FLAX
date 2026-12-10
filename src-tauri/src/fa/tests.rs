@@ -19,10 +19,10 @@ fn builder_creates_valid_fa() {
         .state(2)
         .set_initial(0)
         .set_final(2)
-        .symbol('a')
-        .symbol('b')
-        .transition(0, 'a', 1)
-        .transition(1, 'b', 2)
+        .symbol("a".to_string())
+        .symbol("b".to_string())
+        .transition(0, "a".to_string(), 1)
+        .transition(1, "b".to_string(), 2)
         .build();
     assert!(fa.is_ok());
     let fa = fa.unwrap();
@@ -37,8 +37,8 @@ fn builder_fails_without_initial() {
         .state(0)
         .state(1)
         .set_final(1)
-        .symbol('a')
-        .transition(0, 'a', 1)
+        .symbol("a".to_string())
+        .transition(0, "a".to_string(), 1)
         .build();
     assert!(result.is_err());
 }
@@ -54,9 +54,15 @@ fn new_fails_with_invalid_accepting() {
 #[test]
 fn new_fails_with_invalid_transition_state() {
     let states = HashSet::from([0]);
-    let mut transitions: HashMap<(i32, char), HashSet<i32>> = HashMap::new();
-    transitions.insert((0, 'a'), HashSet::from([99]));
-    let result = FA::new(states, HashSet::from(['a']), transitions, 0, HashSet::new());
+    let mut transitions: HashMap<(i32, String), HashSet<i32>> = HashMap::new();
+    transitions.insert((0, "a".to_string()), HashSet::from([99]));
+    let result = FA::new(
+        states,
+        HashSet::from(["a".to_string()]),
+        transitions,
+        0,
+        HashSet::new(),
+    );
     assert!(result.is_err());
 }
 
@@ -68,17 +74,17 @@ fn accepts_simple_string() {
         .state(2)
         .set_initial(0)
         .set_final(2)
-        .symbol('a')
-        .symbol('b')
-        .transition(0, 'a', 1)
-        .transition(1, 'b', 2)
+        .symbol("a".to_string())
+        .symbol("b".to_string())
+        .transition(0, "a".to_string(), 1)
+        .transition(1, "b".to_string(), 2)
         .build()
         .unwrap();
 
-    assert!(fa.accepts(&['a', 'b']));
-    assert!(!fa.accepts(&['a']));
-    assert!(!fa.accepts(&['b']));
-    assert!(!fa.accepts(&['a', 'b', 'a']));
+    assert!(fa.accepts(&["a".to_string(), "b".to_string()]));
+    assert!(!fa.accepts(&["a".to_string()]));
+    assert!(!fa.accepts(&["b".to_string()]));
+    assert!(!fa.accepts(&["a".to_string(), "b".to_string(), "a".to_string()]));
     assert!(!fa.accepts(&[]));
 }
 
@@ -91,14 +97,14 @@ fn accepts_with_epsilon_transition() {
         .state(2)
         .set_initial(0)
         .set_final(2)
-        .symbol('a')
+        .symbol("a".to_string())
         .epsilon(0, 1)
-        .transition(1, 'a', 2)
+        .transition(1, "a".to_string(), 2)
         .build()
         .unwrap();
 
-    assert!(fa.accepts(&['a']));
-    assert!(!fa.accepts(&['b']));
+    assert!(fa.accepts(&["a".to_string()]));
+    assert!(!fa.accepts(&["b".to_string()]));
     assert!(!fa.accepts(&[]));
 }
 
@@ -112,21 +118,26 @@ fn accepts_with_nondeterminism() {
         .state(2)
         .set_initial(0)
         .set_final(2)
-        .symbol('a')
-        .symbol('b')
-        .transition(0, 'a', 0)
-        .transition(0, 'a', 1)
-        .transition(1, 'b', 2)
+        .symbol("a".to_string())
+        .symbol("b".to_string())
+        .transition(0, "a".to_string(), 0)
+        .transition(0, "a".to_string(), 1)
+        .transition(1, "b".to_string(), 2)
         .build()
         .unwrap();
 
-    assert!(fa.accepts(&['a', 'b']));
-    assert!(fa.accepts(&['a', 'a', 'b']));
-    assert!(fa.accepts(&['a', 'a', 'a', 'b']));
-    assert!(!fa.accepts(&['b']));
-    assert!(!fa.accepts(&['a']));
-    assert!(!fa.accepts(&['a', 'b', 'a']));
-    assert!(!fa.accepts(&['b', 'a']));
+    assert!(fa.accepts(&["a".to_string(), "b".to_string()]));
+    assert!(fa.accepts(&["a".to_string(), "a".to_string(), "b".to_string()]));
+    assert!(fa.accepts(&[
+        "a".to_string(),
+        "a".to_string(),
+        "a".to_string(),
+        "b".to_string()
+    ]));
+    assert!(!fa.accepts(&["b".to_string()]));
+    assert!(!fa.accepts(&["a".to_string()]));
+    assert!(!fa.accepts(&["a".to_string(), "b".to_string(), "a".to_string()]));
+    assert!(!fa.accepts(&["b".to_string(), "a".to_string()]));
 }
 
 #[test]
@@ -139,14 +150,14 @@ fn accepts_with_multiple_epsilon_closures() {
         .state(3)
         .set_initial(0)
         .set_final(3)
-        .symbol('a')
+        .symbol("a".to_string())
         .epsilon(0, 1)
         .epsilon(1, 2)
-        .transition(2, 'a', 3)
+        .transition(2, "a".to_string(), 3)
         .build()
         .unwrap();
 
-    assert!(fa.accepts(&['a']));
+    assert!(fa.accepts(&["a".to_string()]));
     assert!(!fa.accepts(&[]));
 }
 
@@ -157,12 +168,12 @@ fn rejects_symbol_not_in_alphabet() {
         .state(1)
         .set_initial(0)
         .set_final(1)
-        .symbol('a')
-        .transition(0, 'a', 1)
+        .symbol("a".to_string())
+        .transition(0, "a".to_string(), 1)
         .build()
         .unwrap();
 
-    assert!(!fa.accepts(&['b']));
+    assert!(!fa.accepts(&["b".to_string()]));
 }
 
 #[test]
@@ -175,7 +186,7 @@ fn empty_string_accepted_when_initial_is_final() {
         .unwrap();
 
     assert!(fa.accepts(&[]));
-    assert!(!fa.accepts(&['a']));
+    assert!(!fa.accepts(&["a".to_string()]));
 }
 
 #[test]
@@ -187,10 +198,10 @@ fn epsilon_closure_includes_all_reachable() {
         .state(3)
         .set_initial(0)
         .set_final(3)
-        .symbol('a')
+        .symbol("a".to_string())
         .epsilon(0, 1)
         .epsilon(1, 2)
-        .transition(2, 'a', 3)
+        .transition(2, "a".to_string(), 3)
         .build()
         .unwrap();
 
@@ -209,13 +220,13 @@ fn next_states_returns_correct_set() {
         .state(2)
         .set_initial(0)
         .set_final(2)
-        .symbol('a')
-        .transition(0, 'a', 1)
-        .transition(0, 'a', 2)
+        .symbol("a".to_string())
+        .transition(0, "a".to_string(), 1)
+        .transition(0, "a".to_string(), 2)
         .build()
         .unwrap();
 
-    let next = fa.next_states(&0, &'a');
+    let next = fa.next_states(&0, &"a".to_string());
     assert!(next.contains(&1));
     assert!(next.contains(&2));
     assert_eq!(next.len(), 2);
@@ -227,8 +238,8 @@ fn is_empty_when_no_accepting() {
         .state(0)
         .state(1)
         .set_initial(0)
-        .symbol('a')
-        .transition(0, 'a', 1)
+        .symbol("a".to_string())
+        .transition(0, "a".to_string(), 1)
         .build()
         .unwrap();
 
@@ -242,7 +253,7 @@ fn is_empty_when_accepting_unreachable() {
         .state(1)
         .set_initial(0)
         .set_final(1)
-        .symbol('a')
+        .symbol("a".to_string())
         .build()
         .unwrap();
 
@@ -256,8 +267,8 @@ fn is_not_empty_when_accepting_reachable() {
         .state(1)
         .set_initial(0)
         .set_final(1)
-        .symbol('a')
-        .transition(0, 'a', 1)
+        .symbol("a".to_string())
+        .transition(0, "a".to_string(), 1)
         .build()
         .unwrap();
 
@@ -272,9 +283,9 @@ fn reachable_states_follows_epsilon() {
         .state(2)
         .set_initial(0)
         .set_final(2)
-        .symbol('a')
+        .symbol("a".to_string())
         .epsilon(0, 1)
-        .transition(1, 'a', 2)
+        .transition(1, "a".to_string(), 2)
         .build()
         .unwrap();
 
@@ -292,22 +303,22 @@ fn fa_to_data_roundtrip_via_builder() {
         .state(2)
         .set_initial(0)
         .set_final(2)
-        .symbol('a')
-        .symbol('b')
-        .transition(0, 'a', 0)
-        .transition(0, 'a', 1)
-        .transition(0, 'b', 0)
-        .transition(1, 'b', 2)
+        .symbol("a".to_string())
+        .symbol("b".to_string())
+        .transition(0, "a".to_string(), 0)
+        .transition(0, "a".to_string(), 1)
+        .transition(0, "b".to_string(), 0)
+        .transition(1, "b".to_string(), 2)
         .epsilon(0, 1)
         .build()
         .unwrap();
 
     // Проверяем, что переходы сохраняются корректно
     let t = fa.get_transitions();
-    assert!(t.contains_key(&(0, 'a')));
-    assert!(t.contains_key(&(0, EPSILON))); // eps
-    assert!(t[&(0, 'a')].contains(&0));
-    assert!(t[&(0, 'a')].contains(&1));
+    assert!(t.contains_key(&(0, "a".to_string())));
+    assert!(t.contains_key(&(0, EPSILON.to_string()))); // eps
+    assert!(t[&(0, "a".to_string())].contains(&0));
+    assert!(t[&(0, "a".to_string())].contains(&1));
 }
 
 #[test]
@@ -320,22 +331,43 @@ fn many_states_complex_fa() {
         .state(3)
         .set_initial(0)
         .set_final(3)
-        .symbol('a')
-        .symbol('b')
-        .transition(0, 'a', 0)
-        .transition(0, 'b', 0)
-        .transition(0, 'a', 1)
-        .transition(1, 'b', 2)
-        .transition(2, 'b', 3)
+        .symbol("a".to_string())
+        .symbol("b".to_string())
+        .transition(0, "a".to_string(), 0)
+        .transition(0, "b".to_string(), 0)
+        .transition(0, "a".to_string(), 1)
+        .transition(1, "b".to_string(), 2)
+        .transition(2, "b".to_string(), 3)
         .build()
         .unwrap();
 
-    assert!(fa.accepts(&['a', 'b', 'b']));
-    assert!(fa.accepts(&['a', 'a', 'b', 'b']));
-    assert!(fa.accepts(&['b', 'a', 'b', 'b']));
-    assert!(fa.accepts(&['a', 'b', 'a', 'b', 'b']));
-    assert!(!fa.accepts(&['a', 'b']));
-    assert!(!fa.accepts(&['a', 'b', 'b', 'a']));
+    assert!(fa.accepts(&["a".to_string(), "b".to_string(), "b".to_string()]));
+    assert!(fa.accepts(&[
+        "a".to_string(),
+        "a".to_string(),
+        "b".to_string(),
+        "b".to_string()
+    ]));
+    assert!(fa.accepts(&[
+        "b".to_string(),
+        "a".to_string(),
+        "b".to_string(),
+        "b".to_string()
+    ]));
+    assert!(fa.accepts(&[
+        "a".to_string(),
+        "b".to_string(),
+        "a".to_string(),
+        "b".to_string(),
+        "b".to_string()
+    ]));
+    assert!(!fa.accepts(&["a".to_string(), "b".to_string()]));
+    assert!(!fa.accepts(&[
+        "a".to_string(),
+        "b".to_string(),
+        "b".to_string(),
+        "a".to_string()
+    ]));
 }
 
 #[test]
@@ -346,20 +378,20 @@ fn run_returns_trace_for_simple_fa() {
         .state(2)
         .set_initial(0)
         .set_final(2)
-        .symbol('a')
-        .symbol('b')
-        .transition(0, 'a', 1)
-        .transition(1, 'b', 2)
+        .symbol("a".to_string())
+        .symbol("b".to_string())
+        .transition(0, "a".to_string(), 1)
+        .transition(1, "b".to_string(), 2)
         .build()
         .unwrap();
 
-    let trace = fa.run(&['a', 'b']).unwrap();
+    let trace = fa.run(&["a".to_string(), "b".to_string()]).unwrap();
     assert_eq!(trace.len(), 2);
     assert_eq!(
         trace[0],
         RunStep {
             from: 0,
-            symbol: 'a',
+            symbol: "a".to_string(),
             to: 1
         }
     );
@@ -367,7 +399,7 @@ fn run_returns_trace_for_simple_fa() {
         trace[1],
         RunStep {
             from: 1,
-            symbol: 'b',
+            symbol: "b".to_string(),
             to: 2
         }
     );
@@ -381,19 +413,19 @@ fn run_tracks_epsilon_steps() {
         .state(2)
         .set_initial(0)
         .set_final(2)
-        .symbol('a')
+        .symbol("a".to_string())
         .epsilon(0, 1)
-        .transition(1, 'a', 2)
+        .transition(1, "a".to_string(), 2)
         .build()
         .unwrap();
 
-    let trace = fa.run(&['a']).unwrap();
+    let trace = fa.run(&["a".to_string()]).unwrap();
     assert_eq!(trace.len(), 2);
     assert_eq!(
         trace[0],
         RunStep {
             from: 0,
-            symbol: EPSILON,
+            symbol: EPSILON.to_string(),
             to: 1
         }
     );
@@ -401,7 +433,7 @@ fn run_tracks_epsilon_steps() {
         trace[1],
         RunStep {
             from: 1,
-            symbol: 'a',
+            symbol: "a".to_string(),
             to: 2
         }
     );
@@ -416,21 +448,23 @@ fn run_finds_accepting_branch() {
         .state(2)
         .set_initial(0)
         .set_final(2)
-        .symbol('a')
-        .symbol('b')
-        .transition(0, 'a', 0)
-        .transition(0, 'a', 1)
-        .transition(1, 'b', 2)
+        .symbol("a".to_string())
+        .symbol("b".to_string())
+        .transition(0, "a".to_string(), 0)
+        .transition(0, "a".to_string(), 1)
+        .transition(1, "b".to_string(), 2)
         .build()
         .unwrap();
 
-    let trace = fa.run(&['a', 'a', 'b']).unwrap();
+    let trace = fa
+        .run(&["a".to_string(), "a".to_string(), "b".to_string()])
+        .unwrap();
     assert_eq!(trace.len(), 3);
     assert_eq!(
         trace[0],
         RunStep {
             from: 0,
-            symbol: 'a',
+            symbol: "a".to_string(),
             to: 0
         }
     );
@@ -438,7 +472,7 @@ fn run_finds_accepting_branch() {
         trace[1],
         RunStep {
             from: 0,
-            symbol: 'a',
+            symbol: "a".to_string(),
             to: 1
         }
     );
@@ -446,7 +480,7 @@ fn run_finds_accepting_branch() {
         trace[2],
         RunStep {
             from: 1,
-            symbol: 'b',
+            symbol: "b".to_string(),
             to: 2
         }
     );
@@ -459,13 +493,13 @@ fn run_rejects_when_no_path() {
         .state(1)
         .set_initial(0)
         .set_final(1)
-        .symbol('a')
-        .transition(0, 'a', 1)
+        .symbol("a".to_string())
+        .transition(0, "a".to_string(), 1)
         .build()
         .unwrap();
 
-    assert!(fa.run(&['a', 'a']).is_none());
-    assert!(fa.run(&['b']).is_none());
+    assert!(fa.run(&["a".to_string(), "a".to_string()]).is_none());
+    assert!(fa.run(&["b".to_string()]).is_none());
     assert!(fa.run(&[]).is_none());
 }
 
@@ -490,14 +524,14 @@ fn run_partial_full_acceptance() {
         .state(2)
         .set_initial(0)
         .set_final(2)
-        .symbol('a')
-        .symbol('b')
-        .transition(0, 'a', 1)
-        .transition(1, 'b', 2)
+        .symbol("a".to_string())
+        .symbol("b".to_string())
+        .transition(0, "a".to_string(), 1)
+        .transition(1, "b".to_string(), 2)
         .build()
         .unwrap();
 
-    let (traces, accepted) = fa.run_partial(&['a', 'b']);
+    let (traces, accepted) = fa.run_partial(&["a".to_string(), "b".to_string()]);
     assert!(accepted);
     assert_eq!(traces.len(), 1);
     assert!(traces[0].isFinal);
@@ -507,12 +541,12 @@ fn run_partial_full_acceptance() {
             steps: vec![
                 RunStep {
                     from: 0,
-                    symbol: 'a',
+                    symbol: "a".to_string(),
                     to: 1
                 },
                 RunStep {
                     from: 1,
-                    symbol: 'b',
+                    symbol: "b".to_string(),
                     to: 2
                 },
             ],
@@ -528,14 +562,14 @@ fn run_partial_rejected_no_path() {
         .state(1)
         .set_initial(0)
         .set_final(1)
-        .symbol('a')
-        .transition(0, 'a', 1)
+        .symbol("a".to_string())
+        .transition(0, "a".to_string(), 1)
         .build()
         .unwrap();
 
     // 'b' нет в алфавите: чтение останавливается перед ним (прочитано 0 символов),
     // остаётся единственный (пока пустой) поток, цепочка отклоняется.
-    let (traces, accepted) = fa.run_partial(&['b']);
+    let (traces, accepted) = fa.run_partial(&["b".to_string()]);
     assert!(!accepted);
     assert_eq!(
         traces,
@@ -553,8 +587,8 @@ fn run_partial_rejected_empty_on_non_final() {
         .state(1)
         .set_initial(0)
         .set_final(1)
-        .symbol('a')
-        .transition(0, 'a', 1)
+        .symbol("a".to_string())
+        .transition(0, "a".to_string(), 1)
         .build()
         .unwrap();
 
@@ -597,13 +631,13 @@ fn run_partial_stuck_mid_string() {
         .state(1)
         .set_initial(0)
         .set_final(1)
-        .symbol('a')
-        .symbol('b')
-        .transition(0, 'a', 1)
+        .symbol("a".to_string())
+        .symbol("b".to_string())
+        .transition(0, "a".to_string(), 1)
         .build()
         .unwrap();
 
-    let (traces, accepted) = fa.run_partial(&['a', 'b']);
+    let (traces, accepted) = fa.run_partial(&["a".to_string(), "b".to_string()]);
     assert!(!accepted);
     assert_eq!(traces.len(), 1);
     // Ветвь прочитала 'a', но не смогла прочитать 'b': она прервана, поэтому, хотя
@@ -613,7 +647,7 @@ fn run_partial_stuck_mid_string() {
         Trace {
             steps: vec![RunStep {
                 from: 0,
-                symbol: 'a',
+                symbol: "a".to_string(),
                 to: 1
             }],
             isFinal: false,
@@ -629,13 +663,13 @@ fn run_partial_consumed_all_not_final() {
         .state(1)
         .set_initial(0)
         .set_final(1)
-        .symbol('a')
-        .transition(0, 'a', 1)
+        .symbol("a".to_string())
+        .transition(0, "a".to_string(), 1)
         .build()
         .unwrap();
 
     // Вход "aa": первая 'a' ведёт в q1, для второй 'a' нет перехода из q1
-    let (traces, accepted) = fa.run_partial(&['a', 'a']);
+    let (traces, accepted) = fa.run_partial(&["a".to_string(), "a".to_string()]);
     assert!(!accepted);
     assert_eq!(traces.len(), 1);
     assert_eq!(traces[0].steps.len(), 1);
@@ -651,13 +685,13 @@ fn run_partial_with_epsilon() {
         .state(2)
         .set_initial(0)
         .set_final(2)
-        .symbol('a')
+        .symbol("a".to_string())
         .epsilon(0, 1)
-        .transition(1, 'a', 2)
+        .transition(1, "a".to_string(), 2)
         .build()
         .unwrap();
 
-    let (traces, accepted) = fa.run_partial(&['a']);
+    let (traces, accepted) = fa.run_partial(&["a".to_string()]);
     assert!(accepted);
     assert_eq!(traces.len(), 2);
     assert_eq!(
@@ -673,12 +707,12 @@ fn run_partial_with_epsilon() {
             steps: vec![
                 RunStep {
                     from: 0,
-                    symbol: '$',
+                    symbol: "$".to_string(),
                     to: 1
                 },
                 RunStep {
                     from: 1,
-                    symbol: 'a',
+                    symbol: "a".to_string(),
                     to: 2
                 },
             ],
@@ -697,13 +731,13 @@ fn run_partial_closes_after_last_symbol() {
         .state(2)
         .set_initial(0)
         .set_final(2)
-        .symbol('a')
-        .transition(0, 'a', 1)
+        .symbol("a".to_string())
+        .transition(0, "a".to_string(), 1)
         .epsilon(1, 2)
         .build()
         .unwrap();
 
-    let (traces, accepted) = fa.run_partial(&['a']);
+    let (traces, accepted) = fa.run_partial(&["a".to_string()]);
     assert!(accepted);
     assert_eq!(traces.len(), 2);
     assert_eq!(
@@ -711,7 +745,7 @@ fn run_partial_closes_after_last_symbol() {
         Trace {
             steps: vec![RunStep {
                 from: 0,
-                symbol: 'a',
+                symbol: "a".to_string(),
                 to: 1
             }],
             isFinal: false,
@@ -723,12 +757,12 @@ fn run_partial_closes_after_last_symbol() {
             steps: vec![
                 RunStep {
                     from: 0,
-                    symbol: 'a',
+                    symbol: "a".to_string(),
                     to: 1
                 },
                 RunStep {
                     from: 1,
-                    symbol: '$',
+                    symbol: "$".to_string(),
                     to: 2
                 },
             ],
@@ -767,7 +801,7 @@ fn run_partial_transitive_epsilon_closure_recorded() {
         Trace {
             steps: vec![RunStep {
                 from: 0,
-                symbol: '$',
+                symbol: "$".to_string(),
                 to: 1
             }],
             isFinal: false,
@@ -779,12 +813,12 @@ fn run_partial_transitive_epsilon_closure_recorded() {
             steps: vec![
                 RunStep {
                     from: 0,
-                    symbol: '$',
+                    symbol: "$".to_string(),
                     to: 1
                 },
                 RunStep {
                     from: 1,
-                    symbol: '$',
+                    symbol: "$".to_string(),
                     to: 2
                 },
             ],
@@ -805,15 +839,15 @@ fn run_partial_epsilon_branches_keep_dead_traces() {
         .state(3)
         .set_initial(0)
         .set_final(3)
-        .symbol('1')
-        .symbol('2')
-        .transition(0, '1', 1)
+        .symbol("1".to_string())
+        .symbol("2".to_string())
+        .transition(0, "1".to_string(), 1)
         .epsilon(1, 2)
-        .transition(2, '2', 3)
+        .transition(2, "2".to_string(), 3)
         .build()
         .unwrap();
 
-    let (traces, accepted) = fa.run_partial(&['1', '2']);
+    let (traces, accepted) = fa.run_partial(&["1".to_string(), "2".to_string()]);
     assert!(accepted);
     assert_eq!(traces.len(), 2);
     assert_eq!(
@@ -821,7 +855,7 @@ fn run_partial_epsilon_branches_keep_dead_traces() {
         Trace {
             steps: vec![RunStep {
                 from: 0,
-                symbol: '1',
+                symbol: "1".to_string(),
                 to: 1
             }],
             isFinal: false,
@@ -833,17 +867,17 @@ fn run_partial_epsilon_branches_keep_dead_traces() {
             steps: vec![
                 RunStep {
                     from: 0,
-                    symbol: '1',
+                    symbol: "1".to_string(),
                     to: 1
                 },
                 RunStep {
                     from: 1,
-                    symbol: '$',
+                    symbol: "$".to_string(),
                     to: 2
                 },
                 RunStep {
                     from: 2,
-                    symbol: '2',
+                    symbol: "2".to_string(),
                     to: 3
                 },
             ],
@@ -864,25 +898,25 @@ fn run_partial_multiple_epsilon_branches() {
         .state(4)
         .set_initial(0)
         .set_final(3)
-        .symbol('a')
+        .symbol("a".to_string())
         .epsilon(0, 1)
         .epsilon(0, 2)
-        .transition(1, 'a', 3)
-        .transition(2, 'a', 4)
+        .transition(1, "a".to_string(), 3)
+        .transition(2, "a".to_string(), 4)
         .build()
         .unwrap();
 
-    let (traces, accepted) = fa.run_partial(&['a']);
+    let (traces, accepted) = fa.run_partial(&["a".to_string()]);
     assert!(accepted);
     assert_eq!(traces.len(), 3);
     let accepted_step = RunStep {
         from: 1,
-        symbol: 'a',
+        symbol: "a".to_string(),
         to: 3,
     };
     let rejected_step = RunStep {
         from: 2,
-        symbol: 'a',
+        symbol: "a".to_string(),
         to: 4,
     };
     assert!(traces.iter().any(|t| t.steps.is_empty() && !t.isFinal));
@@ -908,26 +942,26 @@ fn run_partial_epsilon_cycle_terminates() {
         .state(2)
         .set_initial(0)
         .set_final(2)
-        .symbol('a')
+        .symbol("a".to_string())
         .epsilon(0, 1)
         .epsilon(1, 0)
-        .transition(1, 'a', 2)
+        .transition(1, "a".to_string(), 2)
         .build()
         .unwrap();
 
-    let (traces, accepted) = fa.run_partial(&['a']);
+    let (traces, accepted) = fa.run_partial(&["a".to_string()]);
     assert!(accepted);
     assert_eq!(traces.len(), 2);
     assert!(traces.iter().all(|t| t.steps.len() <= 2));
     let expected = vec![
         RunStep {
             from: 0,
-            symbol: '$',
+            symbol: "$".to_string(),
             to: 1,
         },
         RunStep {
             from: 1,
-            symbol: 'a',
+            symbol: "a".to_string(),
             to: 2,
         },
     ];
@@ -946,9 +980,9 @@ fn run_fa_line_keeps_dead_traces_on_acceptance() {
             multi_run_state(3, false, true),
         ],
         vec![
-            multi_run_transition(1, 0, 1, '1'),
-            multi_run_transition(2, 1, 2, EPSILON),
-            multi_run_transition(3, 2, 3, '2'),
+            multi_run_transition(1, 0, 1, "1".to_string()),
+            multi_run_transition(2, 1, 2, EPSILON.to_string()),
+            multi_run_transition(3, 2, 3, "2".to_string()),
         ],
     );
 
@@ -961,17 +995,17 @@ fn run_fa_line_keeps_dead_traces_on_acceptance() {
         vec![
             RunStep {
                 from: 0,
-                symbol: '1',
+                symbol: "1".to_string(),
                 to: 1
             },
             RunStep {
                 from: 1,
-                symbol: '$',
+                symbol: "$".to_string(),
                 to: 2
             },
             RunStep {
                 from: 2,
-                symbol: '2',
+                symbol: "2".to_string(),
                 to: 3
             },
         ]
@@ -991,9 +1025,9 @@ fn run_fa_line_rejects_unreadable_trailing_symbol() {
             multi_run_state(3, false, true),
         ],
         vec![
-            multi_run_transition(1, 0, 1, '1'),
-            multi_run_transition(2, 1, 2, EPSILON),
-            multi_run_transition(3, 2, 3, '2'),
+            multi_run_transition(1, 0, 1, "1".to_string()),
+            multi_run_transition(2, 1, 2, EPSILON.to_string()),
+            multi_run_transition(3, 2, 3, "2".to_string()),
         ],
     );
 
@@ -1017,17 +1051,17 @@ fn run_fa_line_rejects_unreadable_trailing_symbol() {
         vec![
             RunStep {
                 from: 0,
-                symbol: '1',
+                symbol: "1".to_string(),
                 to: 1
             },
             RunStep {
                 from: 1,
-                symbol: '$',
+                symbol: "$".to_string(),
                 to: 2
             },
             RunStep {
                 from: 2,
-                symbol: '2',
+                symbol: "2".to_string(),
                 to: 3
             },
         ]
@@ -1047,15 +1081,15 @@ fn run_partial_nondeterministic() {
         .state(2)
         .set_initial(0)
         .set_final(2)
-        .symbol('a')
-        .symbol('b')
-        .transition(0, 'a', 0)
-        .transition(0, 'a', 1)
-        .transition(1, 'b', 2)
+        .symbol("a".to_string())
+        .symbol("b".to_string())
+        .transition(0, "a".to_string(), 0)
+        .transition(0, "a".to_string(), 1)
+        .transition(1, "b".to_string(), 2)
         .build()
         .unwrap();
 
-    let (traces, accepted) = fa.run_partial(&['a', 'a', 'b']);
+    let (traces, accepted) = fa.run_partial(&["a".to_string(), "a".to_string(), "b".to_string()]);
     assert!(accepted);
     assert_eq!(traces.len(), 3);
     assert!(traces.iter().any(|t| t.isFinal && t.steps.len() == 3));
@@ -1065,17 +1099,17 @@ fn run_partial_nondeterministic() {
         vec![
             RunStep {
                 from: 0,
-                symbol: 'a',
+                symbol: "a".to_string(),
                 to: 0
             },
             RunStep {
                 from: 0,
-                symbol: 'a',
+                symbol: "a".to_string(),
                 to: 1
             },
             RunStep {
                 from: 1,
-                symbol: 'b',
+                symbol: "b".to_string(),
                 to: 2
             },
         ]
@@ -1090,19 +1124,19 @@ fn run_partial_nondeterministic_parallel() {
         .state(1)
         .set_initial(0)
         .set_final(1)
-        .symbol('a')
-        .transition(0, 'a', 0)
-        .transition(0, 'a', 1)
+        .symbol("a".to_string())
+        .transition(0, "a".to_string(), 0)
+        .transition(0, "a".to_string(), 1)
         .build()
         .unwrap();
 
-    let (traces, accepted) = fa.run_partial(&['a']);
+    let (traces, accepted) = fa.run_partial(&["a".to_string()]);
     assert!(accepted);
     assert_eq!(traces.len(), 2);
     assert!(traces.contains(&Trace {
         steps: vec![RunStep {
             from: 0,
-            symbol: 'a',
+            symbol: "a".to_string(),
             to: 0
         }],
         isFinal: false,
@@ -1110,7 +1144,7 @@ fn run_partial_nondeterministic_parallel() {
     assert!(traces.contains(&Trace {
         steps: vec![RunStep {
             from: 0,
-            symbol: 'a',
+            symbol: "a".to_string(),
             to: 1
         }],
         isFinal: true,
@@ -1130,28 +1164,28 @@ fn run_partial_converging_branches_keep_separate_histories() {
         .state(3)
         .set_initial(0)
         .set_final(3)
-        .symbol('a')
-        .symbol('b')
-        .transition(0, 'a', 1)
-        .transition(0, 'a', 2)
-        .transition(1, 'b', 3)
-        .transition(2, 'b', 3)
+        .symbol("a".to_string())
+        .symbol("b".to_string())
+        .transition(0, "a".to_string(), 1)
+        .transition(0, "a".to_string(), 2)
+        .transition(1, "b".to_string(), 3)
+        .transition(2, "b".to_string(), 3)
         .build()
         .unwrap();
 
-    let (traces, accepted) = fa.run_partial(&['a', 'b']);
+    let (traces, accepted) = fa.run_partial(&["a".to_string(), "b".to_string()]);
     assert!(accepted);
     assert_eq!(traces.len(), 2);
     let t1 = Trace {
         steps: vec![
             RunStep {
                 from: 0,
-                symbol: 'a',
+                symbol: "a".to_string(),
                 to: 1,
             },
             RunStep {
                 from: 1,
-                symbol: 'b',
+                symbol: "b".to_string(),
                 to: 3,
             },
         ],
@@ -1161,12 +1195,12 @@ fn run_partial_converging_branches_keep_separate_histories() {
         steps: vec![
             RunStep {
                 from: 0,
-                symbol: 'a',
+                symbol: "a".to_string(),
                 to: 2,
             },
             RunStep {
                 from: 2,
-                symbol: 'b',
+                symbol: "b".to_string(),
                 to: 3,
             },
         ],
@@ -1200,20 +1234,20 @@ fn run_partial_reports_every_branch_including_dead() {
         .state(7)
         .set_initial(0)
         .set_final(7)
-        .symbol('1')
-        .symbol('2')
-        .symbol('3')
-        .transition(0, '1', 1)
-        .transition(0, '1', 2)
-        .transition(0, '1', 3)
-        .transition(2, '2', 4)
-        .transition(2, '2', 5)
-        .transition(3, '2', 6)
-        .transition(5, '3', 7)
+        .symbol("1".to_string())
+        .symbol("2".to_string())
+        .symbol("3".to_string())
+        .transition(0, "1".to_string(), 1)
+        .transition(0, "1".to_string(), 2)
+        .transition(0, "1".to_string(), 3)
+        .transition(2, "2".to_string(), 4)
+        .transition(2, "2".to_string(), 5)
+        .transition(3, "2".to_string(), 6)
+        .transition(5, "3".to_string(), 7)
         .build()
         .unwrap();
 
-    let (traces, accepted) = fa.run_partial(&['1', '2', '3']);
+    let (traces, accepted) = fa.run_partial(&["1".to_string(), "2".to_string(), "3".to_string()]);
     assert!(accepted);
     assert_eq!(traces.len(), 4);
 
@@ -1236,17 +1270,17 @@ fn run_partial_reports_every_branch_including_dead() {
         vec![
             RunStep {
                 from: 0,
-                symbol: '1',
+                symbol: "1".to_string(),
                 to: 2
             },
             RunStep {
                 from: 2,
-                symbol: '2',
+                symbol: "2".to_string(),
                 to: 5
             },
             RunStep {
                 from: 5,
-                symbol: '3',
+                symbol: "3".to_string(),
                 to: 7
             },
         ]
@@ -1281,7 +1315,7 @@ fn data_to_fa_ignores_orphan_transitions() {
             id: 1,
             from: 0,
             to: 1,
-            symbol: '1',
+            symbol: "1".to_string(),
             output: None,
         },
         // осиротевший: 'to' 99 не существует
@@ -1289,7 +1323,7 @@ fn data_to_fa_ignores_orphan_transitions() {
             id: 2,
             from: 0,
             to: 99,
-            symbol: '1',
+            symbol: "1".to_string(),
             output: None,
         },
         // осиротевший: 'from' 99 не существует
@@ -1297,21 +1331,21 @@ fn data_to_fa_ignores_orphan_transitions() {
             id: 3,
             from: 99,
             to: 1,
-            symbol: '1',
+            symbol: "1".to_string(),
             output: None,
         },
     ];
 
     let fa = data_to_fa(&states, &transitions).unwrap();
     // Только корректный переход должен приводить в финальное состояние на "1".
-    let (traces, accepted) = fa.run_partial(&['1']);
+    let (traces, accepted) = fa.run_partial(&["1".to_string()]);
     assert!(accepted);
     assert_eq!(traces.len(), 1);
     assert_eq!(
         traces[0].steps,
         vec![RunStep {
             from: 0,
-            symbol: '1',
+            symbol: "1".to_string(),
             to: 1
         }]
     );
@@ -1332,30 +1366,30 @@ fn run_partial_explores_all_branches() {
         .state(4)
         .set_initial(0)
         .set_final(4)
-        .symbol('a')
-        .symbol('b')
-        .transition(0, 'a', 1)
-        .transition(0, 'a', 2)
-        .transition(0, 'a', 3)
-        .transition(1, 'b', 4)
-        .transition(2, 'b', 4)
-        .transition(3, 'b', 4)
+        .symbol("a".to_string())
+        .symbol("b".to_string())
+        .transition(0, "a".to_string(), 1)
+        .transition(0, "a".to_string(), 2)
+        .transition(0, "a".to_string(), 3)
+        .transition(1, "b".to_string(), 4)
+        .transition(2, "b".to_string(), 4)
+        .transition(3, "b".to_string(), 4)
         .build()
         .unwrap();
 
-    let (traces, accepted) = fa.run_partial(&['a', 'b']);
+    let (traces, accepted) = fa.run_partial(&["a".to_string(), "b".to_string()]);
     assert!(accepted);
     assert_eq!(traces.len(), 3);
     assert!(traces.contains(&Trace {
         steps: vec![
             RunStep {
                 from: 0,
-                symbol: 'a',
+                symbol: "a".to_string(),
                 to: 1
             },
             RunStep {
                 from: 1,
-                symbol: 'b',
+                symbol: "b".to_string(),
                 to: 4
             },
         ],
@@ -1365,12 +1399,12 @@ fn run_partial_explores_all_branches() {
         steps: vec![
             RunStep {
                 from: 0,
-                symbol: 'a',
+                symbol: "a".to_string(),
                 to: 2
             },
             RunStep {
                 from: 2,
-                symbol: 'b',
+                symbol: "b".to_string(),
                 to: 4
             },
         ],
@@ -1380,12 +1414,12 @@ fn run_partial_explores_all_branches() {
         steps: vec![
             RunStep {
                 from: 0,
-                symbol: 'a',
+                symbol: "a".to_string(),
                 to: 3
             },
             RunStep {
                 from: 3,
-                symbol: 'b',
+                symbol: "b".to_string(),
                 to: 4
             },
         ],
@@ -1400,13 +1434,13 @@ fn run_partial_symbol_not_in_alphabet() {
         .state(1)
         .set_initial(0)
         .set_final(1)
-        .symbol('a')
-        .transition(0, 'a', 1)
+        .symbol("a".to_string())
+        .transition(0, "a".to_string(), 1)
         .build()
         .unwrap();
 
     // 'b' нет в алфавите: чтение останавливается перед ним, у потока 0 шагов, отклонено.
-    let (traces, accepted) = fa.run_partial(&['b']);
+    let (traces, accepted) = fa.run_partial(&["b".to_string()]);
     assert!(!accepted);
     assert_eq!(
         traces,
@@ -1426,16 +1460,16 @@ fn run_partial_stops_before_symbol_not_in_alphabet() {
         .state(2)
         .set_initial(0)
         .set_final(2)
-        .symbol('a')
-        .symbol('b')
-        .transition(0, 'a', 1)
-        .transition(1, 'b', 2)
+        .symbol("a".to_string())
+        .symbol("b".to_string())
+        .transition(0, "a".to_string(), 1)
+        .transition(1, "b".to_string(), 2)
         .build()
         .unwrap();
 
     // Вход "abx": должны быть прочитаны 'a' и 'b' (2 шага), затем остановка перед 'x'.
     // Поток дошёл до финального q2, но не дочитал вход, поэтому isFinal = false.
-    let (traces, accepted) = fa.run_partial(&['a', 'b', 'x']);
+    let (traces, accepted) = fa.run_partial(&["a".to_string(), "b".to_string(), "x".to_string()]);
     assert!(!accepted);
     assert_eq!(traces.len(), 1);
     assert_eq!(traces[0].steps.len(), 2);
@@ -1445,12 +1479,12 @@ fn run_partial_stops_before_symbol_not_in_alphabet() {
             steps: vec![
                 RunStep {
                     from: 0,
-                    symbol: 'a',
+                    symbol: "a".to_string(),
                     to: 1
                 },
                 RunStep {
                     from: 1,
-                    symbol: 'b',
+                    symbol: "b".to_string(),
                     to: 2
                 },
             ],
@@ -1467,15 +1501,15 @@ fn run_partial_rejects_all_when_no_final_state() {
         .state(1)
         .state(2)
         .set_initial(0)
-        .symbol('a')
-        .symbol('b')
-        .transition(0, 'a', 1)
-        .transition(0, 'b', 2)
-        .transition(0, 'a', 0)
+        .symbol("a".to_string())
+        .symbol("b".to_string())
+        .transition(0, "a".to_string(), 1)
+        .transition(0, "b".to_string(), 2)
+        .transition(0, "a".to_string(), 0)
         .build()
         .unwrap();
 
-    let (traces, accepted) = fa.run_partial(&['a', 'b']);
+    let (traces, accepted) = fa.run_partial(&["a".to_string(), "b".to_string()]);
     assert!(!accepted);
     assert!(traces.is_empty());
 
@@ -1494,9 +1528,9 @@ fn test_line_reports_is_final_and_correct_symbols() {
         .state(2)
         .set_initial(0)
         .set_final(2)
-        .symbol('a')
-        .transition(0, 'a', 1)
-        .transition(1, 'a', 2)
+        .symbol("a".to_string())
+        .transition(0, "a".to_string(), 1)
+        .transition(1, "a".to_string(), 2)
         .build()
         .unwrap();
 
@@ -1520,9 +1554,9 @@ fn test_line_counts_only_non_epsilon_steps() {
         .state(2)
         .set_initial(0)
         .set_final(2)
-        .symbol('a')
+        .symbol("a".to_string())
         .epsilon(0, 1)
-        .transition(1, 'a', 2)
+        .transition(1, "a".to_string(), 2)
         .build()
         .unwrap();
 
@@ -1540,7 +1574,7 @@ fn multi_run_state(id: i32, is_initial: bool, is_final: bool) -> StateData {
     }
 }
 
-fn multi_run_transition(id: i32, from: i32, to: i32, symbol: char) -> TransitionData {
+fn multi_run_transition(id: i32, from: i32, to: i32, symbol: String) -> TransitionData {
     TransitionData {
         id,
         from,
@@ -1569,8 +1603,8 @@ fn multi_run_fa_reports_results_in_input_order() {
             multi_run_state(2, false, true),
         ],
         vec![
-            multi_run_transition(1, 0, 1, 'a'),
-            multi_run_transition(2, 1, 2, 'a'),
+            multi_run_transition(1, 0, 1, "a".to_string()),
+            multi_run_transition(2, 1, 2, "a".to_string()),
         ],
     );
     let inputs = ["", "a", "aa", "aaa"].map(String::from);
@@ -1615,10 +1649,10 @@ fn generate_test_inputs_empty_singles_and_sorted() {
         .state(2)
         .set_initial(0)
         .set_final(2)
-        .symbol('a')
-        .symbol('b')
-        .transition(0, 'a', 1)
-        .transition(1, 'b', 2)
+        .symbol("a".to_string())
+        .symbol("b".to_string())
+        .transition(0, "a".to_string(), 1)
+        .transition(1, "b".to_string(), 2)
         .build()
         .unwrap();
 
@@ -1639,7 +1673,7 @@ fn generate_test_inputs_empty_singles_and_sorted() {
     assert!(
         inputs
             .iter()
-            .any(|s| s.chars().any(|c| !fa.alphabet().contains(&c)))
+            .any(|s| s.chars().any(|c| !fa.alphabet().contains(&c.to_string())))
     );
 }
 
@@ -1651,10 +1685,10 @@ fn generate_test_inputs_repeats_loop_two_or_three_times_before_final() {
         .state(1)
         .set_initial(0)
         .set_final(1)
-        .symbol('a')
-        .symbol('b')
-        .transition(0, 'a', 1)
-        .transition(0, 'b', 0)
+        .symbol("a".to_string())
+        .symbol("b".to_string())
+        .transition(0, "a".to_string(), 1)
+        .transition(0, "b".to_string(), 0)
         .build()
         .unwrap();
 
@@ -1682,9 +1716,9 @@ fn generate_test_inputs_handles_epsilon_automaton() {
         .state(2)
         .set_initial(0)
         .set_final(2)
-        .symbol('a')
+        .symbol("a".to_string())
         .epsilon(0, 1)
-        .transition(1, 'a', 2)
+        .transition(1, "a".to_string(), 2)
         .build()
         .unwrap();
 
@@ -1704,11 +1738,11 @@ fn make_even_a_fa() -> FA {
         .state(1)
         .set_initial(0)
         .set_final(0)
-        .symbols(&['a', 'b'])
-        .transition(0, 'a', 1)
-        .transition(0, 'b', 0)
-        .transition(1, 'a', 0)
-        .transition(1, 'b', 1)
+        .symbols(&["a".to_string(), "b".to_string()])
+        .transition(0, "a".to_string(), 1)
+        .transition(0, "b".to_string(), 0)
+        .transition(1, "a".to_string(), 0)
+        .transition(1, "b".to_string(), 1)
         .build()
         .unwrap()
 }
@@ -1727,7 +1761,7 @@ fn is_deterministic_detects_nondeterministic_cases() {
     let with_epsilon = FA::builder()
         .state(0)
         .set_initial(0)
-        .symbol('a')
+        .symbol("a".to_string())
         .epsilon(0, 1)
         .build()
         .unwrap();
@@ -1738,9 +1772,9 @@ fn is_deterministic_detects_nondeterministic_cases() {
         .state(1)
         .state(2)
         .set_initial(0)
-        .symbol('a')
-        .transition(0, 'a', 1)
-        .transition(0, 'a', 2)
+        .symbol("a".to_string())
+        .transition(0, "a".to_string(), 1)
+        .transition(0, "a".to_string(), 2)
         .build()
         .unwrap();
     assert!(!branching.is_deterministic());
@@ -1751,25 +1785,25 @@ fn accepts_even_a() {
     let fa = make_even_a_fa();
 
     assert!(fa.accepts(&[])); // 0 'a' — чётно
-    assert!(fa.accepts(&['b'])); // 0 'a' — чётно
-    assert!(fa.accepts(&['b', 'b'])); // 0 'a' — чётно
-    assert!(!fa.accepts(&['a'])); // 1 'a' — нечётно
-    assert!(fa.accepts(&['a', 'a'])); // 2 'a' — чётно
-    assert!(!fa.accepts(&['a', 'a', 'a'])); // 3 'a' — нечётно
-    assert!(fa.accepts(&['a', 'b', 'a'])); // 2 'a' — чётно
-    assert!(!fa.accepts(&['a', 'b', 'b'])); // 1 'a' — нечётно
-    assert!(!fa.accepts(&['c']));
-    assert!(!fa.accepts(&['a', 'c']));
+    assert!(fa.accepts(&["b".to_string()])); // 0 'a' — чётно
+    assert!(fa.accepts(&["b".to_string(), "b".to_string()])); // 0 'a' — чётно
+    assert!(!fa.accepts(&["a".to_string()])); // 1 'a' — нечётно
+    assert!(fa.accepts(&["a".to_string(), "a".to_string()])); // 2 'a' — чётно
+    assert!(!fa.accepts(&["a".to_string(), "a".to_string(), "a".to_string()])); // 3 'a' — нечётно
+    assert!(fa.accepts(&["a".to_string(), "b".to_string(), "a".to_string()])); // 2 'a' — чётно
+    assert!(!fa.accepts(&["a".to_string(), "b".to_string(), "b".to_string()])); // 1 'a' — нечётно
+    assert!(!fa.accepts(&["c".to_string()]));
+    assert!(!fa.accepts(&["a".to_string(), "c".to_string()]));
 }
 
 #[test]
 fn next_states_single_target_for_deterministic_fa() {
     let fa = make_even_a_fa();
 
-    assert_eq!(fa.next_states(&0, &'a'), HashSet::from([&1]));
-    assert_eq!(fa.next_states(&0, &'b'), HashSet::from([&0]));
-    assert_eq!(fa.next_states(&1, &'a'), HashSet::from([&0]));
-    assert_eq!(fa.next_states(&1, &'b'), HashSet::from([&1]));
+    assert_eq!(fa.next_states(&0, &"a".to_string()), HashSet::from([&1]));
+    assert_eq!(fa.next_states(&0, &"b".to_string()), HashSet::from([&0]));
+    assert_eq!(fa.next_states(&1, &"a".to_string()), HashSet::from([&0]));
+    assert_eq!(fa.next_states(&1, &"b".to_string()), HashSet::from([&1]));
 }
 
 #[test]
@@ -1779,9 +1813,9 @@ fn empty_string_rejected_when_initial_not_final() {
         .state(1)
         .set_initial(0)
         .set_final(1)
-        .symbol('a')
-        .transition(0, 'a', 1)
-        .transition(1, 'a', 0)
+        .symbol("a".to_string())
+        .transition(0, "a".to_string(), 1)
+        .transition(1, "a".to_string(), 0)
         .build()
         .unwrap();
 
@@ -1795,16 +1829,16 @@ fn single_state_loop() {
         .state(0)
         .set_initial(0)
         .set_final(0)
-        .symbol('a')
-        .transition(0, 'a', 0)
+        .symbol("a".to_string())
+        .transition(0, "a".to_string(), 0)
         .build()
         .unwrap();
 
     assert!(fa.accepts(&[]));
-    assert!(fa.accepts(&['a']));
-    assert!(fa.accepts(&['a', 'a']));
-    assert!(fa.accepts(&['a', 'a', 'a']));
-    assert!(!fa.accepts(&['b']));
+    assert!(fa.accepts(&["a".to_string()]));
+    assert!(fa.accepts(&["a".to_string(), "a".to_string()]));
+    assert!(fa.accepts(&["a".to_string(), "a".to_string(), "a".to_string()]));
+    assert!(!fa.accepts(&["b".to_string()]));
 }
 
 #[test]
@@ -1819,24 +1853,24 @@ fn accepts_only_specific_string() {
         .state(3)
         .set_initial(0)
         .set_final(2)
-        .symbols(&['a', 'b'])
-        .transition(0, 'a', 1)
-        .transition(0, 'b', 3)
-        .transition(1, 'a', 3)
-        .transition(1, 'b', 2)
-        .transition(2, 'a', 3)
-        .transition(2, 'b', 3)
-        .transition(3, 'a', 3)
-        .transition(3, 'b', 3)
+        .symbols(&["a".to_string(), "b".to_string()])
+        .transition(0, "a".to_string(), 1)
+        .transition(0, "b".to_string(), 3)
+        .transition(1, "a".to_string(), 3)
+        .transition(1, "b".to_string(), 2)
+        .transition(2, "a".to_string(), 3)
+        .transition(2, "b".to_string(), 3)
+        .transition(3, "a".to_string(), 3)
+        .transition(3, "b".to_string(), 3)
         .build()
         .unwrap();
 
-    assert!(fa.accepts(&['a', 'b']));
+    assert!(fa.accepts(&["a".to_string(), "b".to_string()]));
     assert!(!fa.accepts(&[]));
-    assert!(!fa.accepts(&['a']));
-    assert!(!fa.accepts(&['a', 'b', 'a']));
-    assert!(!fa.accepts(&['b']));
-    assert!(!fa.accepts(&['b', 'a']));
+    assert!(!fa.accepts(&["a".to_string()]));
+    assert!(!fa.accepts(&["a".to_string(), "b".to_string(), "a".to_string()]));
+    assert!(!fa.accepts(&["b".to_string()]));
+    assert!(!fa.accepts(&["b".to_string(), "a".to_string()]));
 }
 
 #[test]
@@ -1857,9 +1891,9 @@ fn reachable_states_partial() {
         .state(2)
         .set_initial(0)
         .set_final(1)
-        .symbol('a')
-        .transition(0, 'a', 1)
-        .transition(1, 'a', 1)
+        .symbol("a".to_string())
+        .transition(0, "a".to_string(), 1)
+        .transition(1, "a".to_string(), 1)
         .build()
         .unwrap();
 
@@ -1875,23 +1909,23 @@ fn get_transitions_returns_correct_data() {
     let fa = make_even_a_fa();
     let t = fa.get_transitions();
     assert_eq!(t.len(), 4);
-    assert_eq!(t[&(0, 'a')], HashSet::from([1]));
-    assert_eq!(t[&(0, 'b')], HashSet::from([0]));
-    assert_eq!(t[&(1, 'a')], HashSet::from([0]));
-    assert_eq!(t[&(1, 'b')], HashSet::from([1]));
+    assert_eq!(t[&(0, "a".to_string())], HashSet::from([1]));
+    assert_eq!(t[&(0, "b".to_string())], HashSet::from([0]));
+    assert_eq!(t[&(1, "a".to_string())], HashSet::from([0]));
+    assert_eq!(t[&(1, "b".to_string())], HashSet::from([1]));
 }
 
 #[test]
 fn run_returns_trace_for_accepted_string() {
     let fa = make_even_a_fa();
 
-    let trace = fa.run(&['a', 'a']).unwrap();
+    let trace = fa.run(&["a".to_string(), "a".to_string()]).unwrap();
     assert_eq!(trace.len(), 2);
     assert_eq!(
         trace[0],
         RunStep {
             from: 0,
-            symbol: 'a',
+            symbol: "a".to_string(),
             to: 1
         }
     );
@@ -1899,7 +1933,7 @@ fn run_returns_trace_for_accepted_string() {
         trace[1],
         RunStep {
             from: 1,
-            symbol: 'a',
+            symbol: "a".to_string(),
             to: 0
         }
     );
@@ -1909,9 +1943,12 @@ fn run_returns_trace_for_accepted_string() {
 fn run_rejects_string_without_path() {
     let fa = make_even_a_fa();
 
-    assert!(fa.run(&['a']).is_none());
-    assert!(fa.run(&['a', 'a', 'a']).is_none());
-    assert!(fa.run(&['c']).is_none());
+    assert!(fa.run(&["a".to_string()]).is_none());
+    assert!(
+        fa.run(&["a".to_string(), "a".to_string(), "a".to_string()])
+            .is_none()
+    );
+    assert!(fa.run(&["c".to_string()]).is_none());
 }
 
 #[test]
@@ -1920,8 +1957,8 @@ fn generate_test_inputs_handles_unicode_loop_symbols() {
     let fa = FA::builder()
         .set_initial(0)
         .set_final(0)
-        .symbol('я')
-        .transition(0, 'я', 0)
+        .symbol("я".to_string())
+        .transition(0, "я".to_string(), 0)
         .build()
         .unwrap();
 
@@ -1952,7 +1989,7 @@ fn fa_generate_inputs_command_path_keeps_loop_strings() {
             id: 1,
             from: 0,
             to: 0,
-            symbol: 'я',
+            symbol: "я".to_string(),
             output: None,
         }],
     });
@@ -1969,19 +2006,18 @@ fn generate_test_inputs_keeps_cycles_when_cap_is_exceeded() {
     let mut builder = FA::builder()
         .set_initial(0)
         .set_final(0)
-        .symbol('a')
-        .transition(0, 'a', 0);
+        .transition(0, "λa".to_string(), 0);
     for i in 1..12 {
-        let ch = char::from(b'a' + i as u8);
-        builder = builder.symbol(ch).transition(0, ch, i).set_final(i);
+        let ch = char::from(b'a' + i as u8).to_string();
+        builder = builder.symbol(ch.clone()).transition(0, ch, i).set_final(i);
     }
     let fa = builder.build().unwrap();
 
     let inputs = fa.generate_test_inputs(50, 15);
 
     assert_eq!(inputs.len(), 50);
-    assert!(inputs.contains(&"aa".to_string()));
-    assert!(inputs.contains(&"aaa".to_string()));
+    assert!(inputs.contains(&"λaλa".to_string()));
+    assert!(inputs.contains(&"λaλaλa".to_string()));
     assert!(
         inputs
             .windows(2)
@@ -2075,8 +2111,8 @@ fn update_state_fails_for_unknown_id() {
 #[test]
 fn remove_state_drops_connected_transitions() {
     let mut entry = crud_entry();
-    add_transitions(&mut entry, 0, 1, &['a']).unwrap();
-    add_transitions(&mut entry, 1, 1, &['b']).unwrap();
+    add_transitions(&mut entry, 0, 1, &["a".to_string()]).unwrap();
+    add_transitions(&mut entry, 1, 1, &["b".to_string()]).unwrap();
 
     remove_state(&mut entry, 1).unwrap();
 
@@ -2094,29 +2130,44 @@ fn remove_state_fails_for_unknown_id() {
 #[test]
 fn add_transitions_rejects_unknown_states() {
     let mut entry = crud_entry();
-    assert!(add_transitions(&mut entry, 99, 1, &['a']).is_err());
-    assert!(add_transitions(&mut entry, 0, 99, &['a']).is_err());
+    assert!(add_transitions(&mut entry, 99, 1, &["a".to_string()]).is_err());
+    assert!(add_transitions(&mut entry, 0, 99, &["a".to_string()]).is_err());
     assert!(entry.transitions.is_empty());
 }
 
 #[test]
 fn add_transitions_rejects_duplicate_before_mutation() {
     let mut entry = crud_entry();
-    add_transitions(&mut entry, 0, 1, &['a']).unwrap();
+    add_transitions(&mut entry, 0, 1, &["a".to_string()]).unwrap();
 
-    let err = add_transitions(&mut entry, 0, 1, &['b', 'a', 'c']).unwrap_err();
+    let err = add_transitions(
+        &mut entry,
+        0,
+        1,
+        &["b".to_string(), "a".to_string(), "c".to_string()],
+    )
+    .unwrap_err();
 
     assert!(err.contains("уже существует"));
     assert_eq!(entry.transitions.len(), 1);
-    assert_eq!(entry.transitions[0].symbol, 'a');
+    assert_eq!(entry.transitions[0].symbol, "a".to_string());
 }
 
 #[test]
 fn update_transition_changes_only_passed_fields() {
     let mut entry = crud_entry();
-    let created = add_transitions(&mut entry, 0, 1, &['a']).unwrap().remove(0);
+    let created = add_transitions(&mut entry, 0, 1, &["a".to_string()])
+        .unwrap()
+        .remove(0);
 
-    let updated = update_transition(&mut entry, created.id, None, Some(0), Some(EPSILON)).unwrap();
+    let updated = update_transition(
+        &mut entry,
+        created.id,
+        None,
+        Some(0),
+        Some(EPSILON.to_string()),
+    )
+    .unwrap();
 
     assert_eq!(updated.id, created.id);
     assert_eq!(updated.from, 0);
@@ -2135,9 +2186,15 @@ fn update_transition_fails_for_unknown_id() {
 #[test]
 fn remove_transitions_deletes_all_listed_ids() {
     let mut entry = crud_entry();
-    let first = add_transitions(&mut entry, 0, 1, &['a']).unwrap().remove(0);
-    let second = add_transitions(&mut entry, 1, 0, &['b']).unwrap().remove(0);
-    let third = add_transitions(&mut entry, 1, 1, &['c']).unwrap().remove(0);
+    let first = add_transitions(&mut entry, 0, 1, &["a".to_string()])
+        .unwrap()
+        .remove(0);
+    let second = add_transitions(&mut entry, 1, 0, &["b".to_string()])
+        .unwrap()
+        .remove(0);
+    let third = add_transitions(&mut entry, 1, 1, &["c".to_string()])
+        .unwrap()
+        .remove(0);
 
     remove_transitions(&mut entry, &[first.id, third.id]).unwrap();
 
@@ -2148,7 +2205,9 @@ fn remove_transitions_deletes_all_listed_ids() {
 #[test]
 fn remove_transitions_reports_unknown_id_and_empty_list() {
     let mut entry = crud_entry();
-    let created = add_transitions(&mut entry, 0, 1, &['a']).unwrap().remove(0);
+    let created = add_transitions(&mut entry, 0, 1, &["a".to_string()])
+        .unwrap()
+        .remove(0);
 
     let err = remove_transitions(&mut entry, &[created.id + 1]).unwrap_err();
     assert!(err.contains(&(created.id + 1).to_string()));
@@ -2157,4 +2216,216 @@ fn remove_transitions_reports_unknown_id_and_empty_list() {
     let err = remove_transitions(&mut entry, &[]).unwrap_err();
     assert_eq!(err, "Переход не найден");
     assert_eq!(entry.transitions.len(), 1);
+}
+
+fn to_chars(text: &str) -> Vec<String> {
+    text.chars().map(|c| c.to_string()).collect()
+}
+
+fn whole_label_entry() -> AutomatonData {
+    AutomatonData {
+        id: 1,
+        name: "Whole label".to_string(),
+        automatonType: AutomatonType::FA,
+        states: vec![
+            StateData {
+                id: 0,
+                label: "q0".to_string(),
+                x: 0.0,
+                y: 0.0,
+                isInitial: true,
+                isFinal: Some(false),
+            },
+            StateData {
+                id: 1,
+                label: "q1".to_string(),
+                x: 0.0,
+                y: 0.0,
+                isInitial: false,
+                isFinal: Some(true),
+            },
+        ],
+        transitions: vec![TransitionData {
+            id: 10,
+            from: 0,
+            to: 1,
+            symbol: "123".to_string(),
+            output: None,
+        }],
+    }
+}
+
+#[test]
+fn whole_label_transition_reads_only_the_full_string() {
+    let fa = FA::builder()
+        .set_initial(0)
+        .set_final(1)
+        .transition(0, "123".to_string(), 1)
+        .build()
+        .unwrap();
+
+    assert!(fa.accepts(&to_chars("123")));
+    assert!(!fa.accepts(&to_chars("12")));
+    assert!(!fa.accepts(&to_chars("1234")));
+    assert!(!fa.accepts(&to_chars("1")));
+    assert_eq!(
+        fa.run(&to_chars("123")),
+        Some(vec![RunStep {
+            from: 0,
+            symbol: "123".to_string(),
+            to: 1,
+        }])
+    );
+}
+
+#[test]
+fn run_partial_keeps_whole_label_in_one_step() {
+    let fa = FA::builder()
+        .set_initial(0)
+        .set_final(1)
+        .transition(0, "123".to_string(), 1)
+        .build()
+        .unwrap();
+
+    let (traces, accepted) = fa.run_partial(&to_chars("1234"));
+    assert!(!accepted);
+    assert_eq!(traces.len(), 1);
+    assert_eq!(
+        traces[0].steps,
+        vec![RunStep {
+            from: 0,
+            symbol: "123".to_string(),
+            to: 1,
+        }]
+    );
+    assert!(!traces[0].isFinal);
+}
+
+#[test]
+fn run_partial_branches_on_overlapping_labels() {
+    // q0 --1--> q1 (тупик), q0 --12--> q2 (финал): вход `12` принимается
+    // только полной меткой `12`, короткая метка даёт отдельную тупиковую ветвь.
+    let fa = FA::builder()
+        .set_initial(0)
+        .set_final(2)
+        .transition(0, "1".to_string(), 1)
+        .transition(0, "12".to_string(), 2)
+        .build()
+        .unwrap();
+
+    let (traces, accepted) = fa.run_partial(&to_chars("12"));
+    assert!(accepted);
+    assert_eq!(traces.len(), 2);
+    assert!(traces.iter().any(|t| {
+        t.isFinal
+            && t.steps
+                == vec![RunStep {
+                    from: 0,
+                    symbol: "12".to_string(),
+                    to: 2,
+                }]
+    }));
+    assert!(traces.iter().any(|t| {
+        !t.isFinal
+            && t.steps
+                == vec![RunStep {
+                    from: 0,
+                    symbol: "1".to_string(),
+                    to: 1,
+                }]
+    }));
+}
+
+#[test]
+fn whole_label_after_epsilon_is_one_step() {
+    let fa = FA::builder()
+        .set_initial(0)
+        .set_final(2)
+        .epsilon(0, 1)
+        .transition(1, "23".to_string(), 2)
+        .build()
+        .unwrap();
+
+    assert_eq!(
+        fa.run(&to_chars("23")),
+        Some(vec![
+            RunStep {
+                from: 0,
+                symbol: EPSILON.to_string(),
+                to: 1,
+            },
+            RunStep {
+                from: 1,
+                symbol: "23".to_string(),
+                to: 2,
+            },
+        ])
+    );
+}
+
+#[test]
+fn run_fa_line_counts_characters_of_whole_labels() {
+    let entry = whole_label_entry();
+
+    let full = run_fa_line(&entry, "123").unwrap();
+    assert!(full[0].isFinal);
+    assert_eq!(full[0].steps[0].symbol, "123");
+    let partial = run_fa_line(&entry, "1234").unwrap();
+    assert!(!partial[0].isFinal);
+    assert_eq!(partial[0].steps[0].symbol, "123");
+    let stuck = run_fa_line(&entry, "12").unwrap();
+    assert!(!stuck[0].isFinal);
+    assert!(stuck[0].steps.is_empty());
+
+    let fa = data_to_fa(&entry.states, &entry.transitions).unwrap();
+    assert_eq!(test_line(&fa, "123"), (true, 3));
+    assert_eq!(test_line(&fa, "1234"), (false, 3));
+    assert_eq!(test_line(&fa, "12"), (false, 0));
+}
+
+#[test]
+fn add_transitions_does_not_split_labels() {
+    let mut entry = whole_label_entry();
+    entry.transitions.clear();
+
+    let added = add_transitions(&mut entry, 0, 1, &["123".to_string(), "45".to_string()]).unwrap();
+    assert_eq!(added.len(), 2);
+    assert_eq!(
+        entry
+            .transitions
+            .iter()
+            .map(|t| t.symbol.clone())
+            .collect::<Vec<_>>(),
+        vec!["123".to_string(), "45".to_string()]
+    );
+
+    // Точный дубликат и пустая метка не добавляются.
+    assert!(add_transitions(&mut entry, 0, 1, &["123".to_string()]).is_err());
+    assert!(add_transitions(&mut entry, 0, 1, &["67".to_string(), String::new()]).is_err());
+    assert!(add_transitions(&mut entry, 0, 1, &["67".to_string(), "67".to_string()]).is_err());
+    assert!(update_transition(&mut entry, added[0].id, None, None, Some(String::new())).is_err());
+    assert_eq!(entry.transitions[0].symbol, "123");
+    assert_eq!(entry.transitions.len(), 2);
+}
+
+#[test]
+fn overlapping_whole_labels_are_not_deterministic() {
+    let overlapping = FA::builder()
+        .set_initial(0)
+        .set_final(1)
+        .set_final(2)
+        .transition(0, "1".to_string(), 1)
+        .transition(0, "12".to_string(), 2)
+        .build()
+        .unwrap();
+    assert!(!overlapping.is_deterministic());
+
+    let distinct = FA::builder()
+        .set_initial(0)
+        .set_final(1)
+        .transition(0, "12".to_string(), 1)
+        .transition(0, "13".to_string(), 2)
+        .build()
+        .unwrap();
+    assert!(distinct.is_deterministic());
 }

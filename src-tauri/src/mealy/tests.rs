@@ -41,8 +41,8 @@ fn mealy_entry() -> AutomatonData {
 /// Машина из двух состояний: `0 --a/1--> 1 --b/0--> 0`.
 fn run_entry() -> AutomatonData {
     let mut entry = mealy_entry();
-    add_mealy_transition(&mut entry, 0, 1, 'a', '1').expect("переход a");
-    add_mealy_transition(&mut entry, 1, 0, 'b', '0').expect("переход b");
+    add_mealy_transition(&mut entry, 0, 1, "a".to_string(), "1".to_string()).expect("переход a");
+    add_mealy_transition(&mut entry, 1, 0, "b".to_string(), "0".to_string()).expect("переход b");
     entry
 }
 
@@ -52,7 +52,7 @@ fn builder_creates_valid_mm() {
         .state(0)
         .state(1)
         .set_initial(0)
-        .transition(0, 'a', 1, '0')
+        .transition(0, "a".to_string(), 1, "0".to_string())
         .build();
     assert!(mm.is_ok());
     let mm = mm.unwrap();
@@ -62,7 +62,10 @@ fn builder_creates_valid_mm() {
 
 #[test]
 fn builder_fails_without_initial() {
-    let result = MM::builder().state(0).transition(0, 'a', 1, '0').build();
+    let result = MM::builder()
+        .state(0)
+        .transition(0, "a".to_string(), 1, "0".to_string())
+        .build();
     assert!(result.is_err());
 }
 
@@ -70,12 +73,12 @@ fn builder_fails_without_initial() {
 fn builder_registers_input_output_and_states() {
     let mm = MM::builder()
         .set_initial(0)
-        .transition(0, 'a', 1, '1')
+        .transition(0, "a".to_string(), 1, "1".to_string())
         .build()
         .unwrap();
 
-    assert!(mm.input_alphabet().contains(&'a'));
-    assert!(mm.output_alphabet().contains(&'1'));
+    assert!(mm.input_alphabet().contains("a"));
+    assert!(mm.output_alphabet().contains("1"));
     assert!(mm.states().contains(&0));
     assert!(mm.states().contains(&1));
 }
@@ -83,8 +86,8 @@ fn builder_registers_input_output_and_states() {
 #[test]
 fn builder_accepts_explicit_alphabets() {
     let mm = MM::builder()
-        .inputs(&['a', 'b'])
-        .outputs(&['0', '1'])
+        .inputs(&["a".to_string(), "b".to_string()])
+        .outputs(&["0".to_string(), "1".to_string()])
         .set_initial(0)
         .build()
         .unwrap();
@@ -98,8 +101,8 @@ fn builder_accepts_explicit_alphabets() {
 fn new_fails_when_initial_missing() {
     let result = MM::new(
         HashSet::from([0]),
-        HashSet::from(['a']),
-        HashSet::from(['0']),
+        HashSet::from(["a".to_string()]),
+        HashSet::from(["0".to_string()]),
         Vec::new(),
         99,
     );
@@ -109,14 +112,19 @@ fn new_fails_when_initial_missing() {
 #[test]
 fn new_fails_on_unknown_transition_state() {
     let states = HashSet::from([0]);
-    let inputs = HashSet::from(['a']);
-    let outputs = HashSet::from(['0']);
+    let inputs = HashSet::from(["a".to_string()]);
+    let outputs = HashSet::from(["0".to_string()]);
 
     let bad_from = MM::new(
         states.clone(),
         inputs.clone(),
         outputs.clone(),
-        vec![MealyTransition::new(99, 'a', 0, '0')],
+        vec![MealyTransition::new(
+            99,
+            "a".to_string(),
+            0,
+            "0".to_string(),
+        )],
         0,
     );
     assert!(bad_from.is_err());
@@ -125,7 +133,12 @@ fn new_fails_on_unknown_transition_state() {
         states,
         inputs,
         outputs,
-        vec![MealyTransition::new(0, 'a', 99, '0')],
+        vec![MealyTransition::new(
+            0,
+            "a".to_string(),
+            99,
+            "0".to_string(),
+        )],
         0,
     );
     assert!(bad_to.is_err());
@@ -135,9 +148,9 @@ fn new_fails_on_unknown_transition_state() {
 fn new_fails_on_input_outside_alphabet() {
     let result = MM::new(
         HashSet::from([0, 1]),
-        HashSet::from(['a']),
-        HashSet::from(['0']),
-        vec![MealyTransition::new(0, 'b', 1, '0')],
+        HashSet::from(["a".to_string()]),
+        HashSet::from(["0".to_string()]),
+        vec![MealyTransition::new(0, "b".to_string(), 1, "0".to_string())],
         0,
     );
     assert!(result.is_err());
@@ -147,9 +160,9 @@ fn new_fails_on_input_outside_alphabet() {
 fn new_fails_on_output_outside_alphabet() {
     let result = MM::new(
         HashSet::from([0, 1]),
-        HashSet::from(['a']),
-        HashSet::from(['0']),
-        vec![MealyTransition::new(0, 'a', 1, '9')],
+        HashSet::from(["a".to_string()]),
+        HashSet::from(["0".to_string()]),
+        vec![MealyTransition::new(0, "a".to_string(), 1, "9".to_string())],
         0,
     );
     assert!(result.is_err());
@@ -159,11 +172,11 @@ fn new_fails_on_output_outside_alphabet() {
 fn new_fails_on_conflicting_state_input_pair() {
     let result = MM::new(
         HashSet::from([0, 1]),
-        HashSet::from(['a']),
-        HashSet::from(['0', '1']),
+        HashSet::from(["a".to_string()]),
+        HashSet::from(["0".to_string(), "1".to_string()]),
         vec![
-            MealyTransition::new(0, 'a', 1, '0'),
-            MealyTransition::new(0, 'a', 0, '1'),
+            MealyTransition::new(0, "a".to_string(), 1, "0".to_string()),
+            MealyTransition::new(0, "a".to_string(), 0, "1".to_string()),
         ],
         0,
     );
@@ -174,15 +187,15 @@ fn new_fails_on_conflicting_state_input_pair() {
 fn step_returns_target_and_output() {
     let mm = MM::builder()
         .set_initial(0)
-        .transition(0, 'a', 1, '1')
-        .transition(1, 'b', 0, '0')
+        .transition(0, "a".to_string(), 1, "1".to_string())
+        .transition(1, "b".to_string(), 0, "0".to_string())
         .build()
         .unwrap();
 
-    assert_eq!(mm.step(0, 'a'), Some((1, '1')));
-    assert_eq!(mm.step(1, 'b'), Some((0, '0')));
-    assert_eq!(mm.step(0, 'b'), None);
-    assert_eq!(mm.step(1, 'a'), None);
+    assert_eq!(mm.step(0, "a"), Some((1, "1".to_string())));
+    assert_eq!(mm.step(1, "b"), Some((0, "0".to_string())));
+    assert_eq!(mm.step(0, "b"), None);
+    assert_eq!(mm.step(1, "a"), None);
 }
 
 #[test]
@@ -225,23 +238,25 @@ fn create_new_assigns_fresh_ids() {
 fn add_transition_stores_output_and_extends_alphabet() {
     let mut entry = mealy_entry();
 
-    let created =
-        add_mealy_transition(&mut entry, 0, 1, 'a', '1').expect("переход должен создаться");
+    let created = add_mealy_transition(&mut entry, 0, 1, "a".to_string(), "1".to_string())
+        .expect("переход должен создаться");
 
     assert_eq!(created.from, 0);
     assert_eq!(created.to, 1);
-    assert_eq!(created.symbol, 'a');
-    assert_eq!(created.output, Some('1'));
+    assert_eq!(created.symbol, "a".to_string());
+    assert_eq!(created.output, Some("1".to_string()));
     assert_eq!(entry.transitions.len(), 1);
-    assert_eq!(entry.get_alphabet(), vec!['a']);
+    assert_eq!(entry.get_alphabet(), vec!["a".to_string()]);
 }
 
 #[test]
 fn add_transition_assigns_fresh_ids() {
     let mut entry = mealy_entry();
 
-    let first = add_mealy_transition(&mut entry, 0, 1, 'a', '0').expect("первый переход");
-    let second = add_mealy_transition(&mut entry, 1, 0, 'b', '1').expect("второй переход");
+    let first = add_mealy_transition(&mut entry, 0, 1, "a".to_string(), "0".to_string())
+        .expect("первый переход");
+    let second = add_mealy_transition(&mut entry, 1, 0, "b".to_string(), "1".to_string())
+        .expect("второй переход");
 
     assert_ne!(first.id, second.id);
     assert_eq!(entry.transitions.len(), 2);
@@ -251,8 +266,8 @@ fn add_transition_assigns_fresh_ids() {
 fn add_transition_fails_on_unknown_states() {
     let mut entry = mealy_entry();
 
-    assert!(add_mealy_transition(&mut entry, 99, 1, 'a', '0').is_err());
-    assert!(add_mealy_transition(&mut entry, 0, 99, 'a', '0').is_err());
+    assert!(add_mealy_transition(&mut entry, 99, 1, "a".to_string(), "0".to_string()).is_err());
+    assert!(add_mealy_transition(&mut entry, 0, 99, "a".to_string(), "0".to_string()).is_err());
     assert!(entry.transitions.is_empty());
     assert!(entry.get_alphabet().is_empty());
 }
@@ -260,151 +275,204 @@ fn add_transition_fails_on_unknown_states() {
 #[test]
 fn add_transition_fails_on_conflicting_input() {
     let mut entry = mealy_entry();
-    add_mealy_transition(&mut entry, 0, 1, 'a', '0').expect("первый переход");
+    add_mealy_transition(&mut entry, 0, 1, "a".to_string(), "0".to_string())
+        .expect("первый переход");
 
-    let err = add_mealy_transition(&mut entry, 0, 0, 'a', '1').expect_err("конфликт должен падать");
+    let err = add_mealy_transition(&mut entry, 0, 0, "a".to_string(), "1".to_string())
+        .expect_err("конфликт должен падать");
 
     assert!(err.contains('a'));
     assert_eq!(entry.transitions.len(), 1);
-    assert_eq!(entry.transitions[0].output, Some('0'));
+    assert_eq!(entry.transitions[0].output, Some("0".to_string()));
 }
 
 #[test]
 fn add_transition_rejects_epsilon() {
     let mut entry = mealy_entry();
 
-    assert!(add_mealy_transition(&mut entry, 0, 1, '$', '0').is_err());
-    assert!(add_mealy_transition(&mut entry, 0, 1, 'a', '$').is_err());
+    assert!(add_mealy_transition(&mut entry, 0, 1, "$".to_string(), "0".to_string()).is_err());
+    assert!(add_mealy_transition(&mut entry, 0, 1, "a".to_string(), "$".to_string()).is_err());
     assert!(entry.transitions.is_empty());
+}
+
+#[test]
+fn add_transition_accepts_multi_char_labels() {
+    let mut entry = mealy_entry();
+
+    let first = add_mealy_transition(&mut entry, 0, 1, "123".to_string(), "01".to_string())
+        .expect("вход и выход могут быть строками любой длины");
+    assert_eq!(first.symbol, "123");
+    assert_eq!(first.output, Some("01".to_string()));
+    let second =
+        add_mealy_transition(&mut entry, 1, 0, "b".to_string(), "0".to_string()).expect("b");
+    assert_eq!(second.symbol, "b");
+    assert_eq!(
+        entry.get_alphabet(),
+        vec!["123".to_string(), "b".to_string()]
+    );
+
+    let updated = update_mealy_transition(
+        &mut entry,
+        first.id,
+        Some("λ🙂".to_string()),
+        Some("выход".to_string()),
+    )
+    .unwrap();
+    assert_eq!(updated.symbol, "λ🙂");
+    assert_eq!(updated.output.as_deref(), Some("выход"));
+    assert!(update_mealy_transition(&mut entry, first.id, None, Some(String::new())).is_err());
+    assert_eq!(entry.transitions[0].output.as_deref(), Some("выход"));
 }
 
 #[test]
 fn added_transitions_build_mm_with_outputs() {
     let mut entry = mealy_entry();
-    add_mealy_transition(&mut entry, 0, 1, 'a', '1').expect("a");
-    add_mealy_transition(&mut entry, 1, 0, 'b', '0').expect("b");
+    add_mealy_transition(&mut entry, 0, 1, "a".to_string(), "1".to_string()).expect("a");
+    add_mealy_transition(&mut entry, 1, 0, "b".to_string(), "0".to_string()).expect("b");
 
     let mut builder = MM::builder().set_initial(0);
     for &s in entry.states.iter().map(|s| &s.id) {
         builder = builder.state(s);
     }
     for t in &entry.transitions {
-        builder = builder.transition(t.from, t.symbol, t.to, t.output.expect("выход задан"));
+        builder = builder.transition(
+            t.from,
+            t.symbol.clone(),
+            t.to,
+            t.output.clone().expect("выход задан"),
+        );
     }
     let mm = builder
         .build()
         .expect("переходы Мили должны собираться в MM");
 
-    assert_eq!(mm.step(0, 'a'), Some((1, '1')));
-    assert_eq!(mm.step(1, 'b'), Some((0, '0')));
+    assert_eq!(mm.step(0, "a"), Some((1, "1".to_string())));
+    assert_eq!(mm.step(1, "b"), Some((0, "0".to_string())));
 }
 
 #[test]
 fn update_transition_changes_symbol_and_output() {
     let mut entry = mealy_entry();
-    let created = add_mealy_transition(&mut entry, 0, 1, 'a', '0').expect("переход");
+    let created =
+        add_mealy_transition(&mut entry, 0, 1, "a".to_string(), "0".to_string()).expect("переход");
 
-    let updated =
-        update_mealy_transition(&mut entry, created.id, Some('b'), Some('1')).expect("обновление");
+    let updated = update_mealy_transition(
+        &mut entry,
+        created.id,
+        Some("b".to_string()),
+        Some("1".to_string()),
+    )
+    .expect("обновление");
 
     assert_eq!(updated.id, created.id);
     assert_eq!(updated.from, 0);
     assert_eq!(updated.to, 1);
-    assert_eq!(updated.symbol, 'b');
-    assert_eq!(updated.output, Some('1'));
-    assert_eq!(entry.transitions[0].symbol, 'b');
-    assert_eq!(entry.transitions[0].output, Some('1'));
+    assert_eq!(updated.symbol, "b".to_string());
+    assert_eq!(updated.output, Some("1".to_string()));
+    assert_eq!(entry.transitions[0].symbol, "b".to_string());
+    assert_eq!(entry.transitions[0].output, Some("1".to_string()));
 }
 
 #[test]
 fn update_transition_keeps_fields_when_none() {
     let mut entry = mealy_entry();
-    let created = add_mealy_transition(&mut entry, 0, 1, 'a', '0').expect("переход");
+    let created =
+        add_mealy_transition(&mut entry, 0, 1, "a".to_string(), "0".to_string()).expect("переход");
 
     let updated = update_mealy_transition(&mut entry, created.id, None, None).expect("обновление");
 
-    assert_eq!(updated.symbol, 'a');
-    assert_eq!(updated.output, Some('0'));
-    assert_eq!(entry.get_alphabet(), vec!['a']);
+    assert_eq!(updated.symbol, "a".to_string());
+    assert_eq!(updated.output, Some("0".to_string()));
+    assert_eq!(entry.get_alphabet(), vec!["a".to_string()]);
 }
 
 #[test]
 fn update_transition_reflects_new_symbol_in_derived_alphabet() {
     let mut entry = mealy_entry();
-    let created = add_mealy_transition(&mut entry, 0, 1, 'a', '0').expect("переход");
+    let created =
+        add_mealy_transition(&mut entry, 0, 1, "a".to_string(), "0".to_string()).expect("переход");
 
-    update_mealy_transition(&mut entry, created.id, Some('b'), None).expect("обновление");
+    update_mealy_transition(&mut entry, created.id, Some("b".to_string()), None)
+        .expect("обновление");
 
-    assert_eq!(entry.get_alphabet(), vec!['b']);
+    assert_eq!(entry.get_alphabet(), vec!["b".to_string()]);
 }
 
 #[test]
 fn update_transition_fails_on_unknown_transition() {
     let mut entry = mealy_entry();
-    add_mealy_transition(&mut entry, 0, 1, 'a', '0').expect("переход");
+    add_mealy_transition(&mut entry, 0, 1, "a".to_string(), "0".to_string()).expect("переход");
 
-    let err = update_mealy_transition(&mut entry, 999, Some('b'), None)
+    let err = update_mealy_transition(&mut entry, 999, Some("b".to_string()), None)
         .expect_err("неизвестный переход должен падать");
 
     assert!(err.contains("999"));
     assert_eq!(entry.transitions.len(), 1);
-    assert_eq!(entry.transitions[0].symbol, 'a');
+    assert_eq!(entry.transitions[0].symbol, "a".to_string());
 }
 
 #[test]
 fn update_transition_fails_on_conflicting_input() {
     let mut entry = mealy_entry();
-    add_mealy_transition(&mut entry, 0, 1, 'a', '0').expect("первый переход");
-    let second = add_mealy_transition(&mut entry, 0, 0, 'b', '1').expect("второй переход");
+    add_mealy_transition(&mut entry, 0, 1, "a".to_string(), "0".to_string())
+        .expect("первый переход");
+    let second = add_mealy_transition(&mut entry, 0, 0, "b".to_string(), "1".to_string())
+        .expect("второй переход");
 
-    let err = update_mealy_transition(&mut entry, second.id, Some('a'), None)
+    let err = update_mealy_transition(&mut entry, second.id, Some("a".to_string()), None)
         .expect_err("конфликт по (from, input) должен падать");
 
     assert!(err.contains('a'));
-    assert_eq!(entry.transitions[1].symbol, 'b');
-    assert_eq!(entry.transitions[1].output, Some('1'));
+    assert_eq!(entry.transitions[1].symbol, "b".to_string());
+    assert_eq!(entry.transitions[1].output, Some("1".to_string()));
 }
 
 #[test]
 fn update_transition_allows_same_symbol_from_other_state() {
     let mut entry = mealy_entry();
-    add_mealy_transition(&mut entry, 0, 1, 'a', '0').expect("первый переход");
-    let second = add_mealy_transition(&mut entry, 1, 0, 'b', '1').expect("второй переход");
+    add_mealy_transition(&mut entry, 0, 1, "a".to_string(), "0".to_string())
+        .expect("первый переход");
+    let second = add_mealy_transition(&mut entry, 1, 0, "b".to_string(), "1".to_string())
+        .expect("второй переход");
 
-    update_mealy_transition(&mut entry, second.id, Some('a'), None)
+    update_mealy_transition(&mut entry, second.id, Some("a".to_string()), None)
         .expect("другой источник не конфликтует");
 
-    assert_eq!(entry.transitions[1].symbol, 'a');
+    assert_eq!(entry.transitions[1].symbol, "a".to_string());
 }
 
 #[test]
 fn update_transition_rejects_epsilon() {
     let mut entry = mealy_entry();
-    let created = add_mealy_transition(&mut entry, 0, 1, 'a', '0').expect("переход");
+    let created =
+        add_mealy_transition(&mut entry, 0, 1, "a".to_string(), "0".to_string()).expect("переход");
 
-    assert!(update_mealy_transition(&mut entry, created.id, Some('$'), None).is_err());
-    assert!(update_mealy_transition(&mut entry, created.id, None, Some('$')).is_err());
-    assert_eq!(entry.transitions[0].symbol, 'a');
-    assert_eq!(entry.transitions[0].output, Some('0'));
+    assert!(update_mealy_transition(&mut entry, created.id, Some("$".to_string()), None).is_err());
+    assert!(update_mealy_transition(&mut entry, created.id, None, Some("$".to_string())).is_err());
+    assert_eq!(entry.transitions[0].symbol, "a".to_string());
+    assert_eq!(entry.transitions[0].output, Some("0".to_string()));
 }
 
 #[test]
 fn remove_transition_removes_by_id() {
     let mut entry = mealy_entry();
-    let first = add_mealy_transition(&mut entry, 0, 1, 'a', '0').expect("первый переход");
-    let second = add_mealy_transition(&mut entry, 1, 0, 'b', '1').expect("второй переход");
+    let first = add_mealy_transition(&mut entry, 0, 1, "a".to_string(), "0".to_string())
+        .expect("первый переход");
+    let second = add_mealy_transition(&mut entry, 1, 0, "b".to_string(), "1".to_string())
+        .expect("второй переход");
 
     remove_transitions(&mut entry, &[first.id]).expect("удаление");
 
     assert_eq!(entry.transitions.len(), 1);
     assert_eq!(entry.transitions[0].id, second.id);
-    assert_eq!(entry.transitions[0].symbol, 'b');
+    assert_eq!(entry.transitions[0].symbol, "b".to_string());
 }
 
 #[test]
 fn remove_transition_fails_on_unknown_id() {
     let mut entry = mealy_entry();
-    let created = add_mealy_transition(&mut entry, 0, 1, 'a', '0').expect("переход");
+    let created =
+        add_mealy_transition(&mut entry, 0, 1, "a".to_string(), "0".to_string()).expect("переход");
 
     let err = remove_transitions(&mut entry, &[created.id + 1])
         .expect_err("неизвестный переход должен падать");
@@ -416,7 +484,8 @@ fn remove_transition_fails_on_unknown_id() {
 #[test]
 fn remove_transition_updates_derived_alphabet() {
     let mut entry = mealy_entry();
-    let created = add_mealy_transition(&mut entry, 0, 1, 'a', '0').expect("переход");
+    let created =
+        add_mealy_transition(&mut entry, 0, 1, "a".to_string(), "0".to_string()).expect("переход");
 
     remove_transitions(&mut entry, &[created.id]).expect("удаление");
 
@@ -428,12 +497,12 @@ fn remove_transition_updates_derived_alphabet() {
 fn mm_run_produces_output_and_steps() {
     let mm = MM::builder()
         .set_initial(0)
-        .transition(0, 'a', 1, '1')
-        .transition(1, 'b', 0, '0')
+        .transition(0, "a".to_string(), 1, "1".to_string())
+        .transition(1, "b".to_string(), 0, "0".to_string())
         .build()
         .unwrap();
 
-    let (steps, output) = mm.run(&['a', 'b']);
+    let (steps, output) = mm.run(&["a".to_string(), "b".to_string()]);
 
     assert_eq!(output, "10");
     assert_eq!(
@@ -441,15 +510,15 @@ fn mm_run_produces_output_and_steps() {
         vec![
             MealyRunStep {
                 from: 0,
-                symbol: 'a',
+                symbol: "a".to_string(),
                 to: 1,
-                output: '1',
+                output: "1".to_string(),
             },
             MealyRunStep {
                 from: 1,
-                symbol: 'b',
+                symbol: "b".to_string(),
                 to: 0,
-                output: '0',
+                output: "0".to_string(),
             },
         ]
     );
@@ -459,15 +528,15 @@ fn mm_run_produces_output_and_steps() {
 fn mm_run_stops_when_transition_missing() {
     let mm = MM::builder()
         .set_initial(0)
-        .transition(0, 'a', 1, '1')
+        .transition(0, "a".to_string(), 1, "1".to_string())
         .build()
         .unwrap();
 
-    let (steps, output) = mm.run(&['a', 'c']);
+    let (steps, output) = mm.run(&["a".to_string(), "c".to_string()]);
 
     assert_eq!(output, "1");
     assert_eq!(steps.len(), 1);
-    assert_eq!(steps[0].symbol, 'a');
+    assert_eq!(steps[0].symbol, "a".to_string());
 }
 
 #[test]
@@ -486,8 +555,8 @@ fn data_to_mm_builds_from_entry() {
 
     let mm = data_to_mm(&entry.states, &entry.transitions).expect("автомат должен собраться");
 
-    assert_eq!(mm.step(0, 'a'), Some((1, '1')));
-    assert_eq!(mm.step(1, 'b'), Some((0, '0')));
+    assert_eq!(mm.step(0, "a"), Some((1, "1".to_string())));
+    assert_eq!(mm.step(1, "b"), Some((0, "0".to_string())));
 }
 
 #[test]
@@ -507,8 +576,8 @@ fn data_to_mm_ignores_orphan_transitions() {
         id: 1,
         from: 0,
         to: 99,
-        symbol: 'a',
-        output: Some('1'),
+        symbol: "a".to_string(),
+        output: Some("1".to_string()),
     });
 
     let mm = data_to_mm(&entry.states, &entry.transitions).expect("осиротевший переход не мешает");
@@ -523,7 +592,7 @@ fn data_to_mm_rejects_transition_without_output() {
         id: 1,
         from: 0,
         to: 1,
-        symbol: 'a',
+        symbol: "a".to_string(),
         output: None,
     });
 
@@ -639,4 +708,101 @@ fn multi_run_mealy_empty_inputs_returns_no_results() {
     let result = multi_run_mealy(&entry, &[]).unwrap();
 
     assert!(result.is_empty());
+}
+
+fn to_chars(text: &str) -> Vec<String> {
+    text.chars().map(|c| c.to_string()).collect()
+}
+
+#[test]
+fn step_at_prefers_the_longest_matching_label() {
+    let mm = MM::builder()
+        .set_initial(0)
+        .transition(0, "1".to_string(), 1, "x".to_string())
+        .transition(0, "123".to_string(), 2, "y".to_string())
+        .build()
+        .unwrap();
+
+    let input = to_chars("1234");
+    assert_eq!(
+        mm.step_at(0, &input, 0),
+        Some(("123".to_string(), 2, "y".to_string(), 3))
+    );
+    assert_eq!(mm.step_at(2, &input, 3), None);
+    assert_eq!(
+        mm.step_at(0, &to_chars("12"), 0),
+        Some(("1".to_string(), 1, "x".to_string(), 1))
+    );
+}
+
+#[test]
+fn whole_labels_are_read_and_emitted_in_one_step() {
+    let mm = MM::builder()
+        .set_initial(0)
+        .transition(0, "123".to_string(), 1, "ab".to_string())
+        .transition(1, "4".to_string(), 0, "z".to_string())
+        .build()
+        .unwrap();
+
+    let (steps, output) = mm.run(&to_chars("1234"));
+    assert_eq!(output, "abz");
+    assert_eq!(
+        steps,
+        vec![
+            MealyRunStep {
+                from: 0,
+                symbol: "123".to_string(),
+                to: 1,
+                output: "ab".to_string(),
+            },
+            MealyRunStep {
+                from: 1,
+                symbol: "4".to_string(),
+                to: 0,
+                output: "z".to_string(),
+            },
+        ]
+    );
+
+    let (steps, output) = mm.run(&to_chars("1235"));
+    assert_eq!(steps.len(), 1);
+    assert_eq!(output, "ab");
+}
+
+#[test]
+fn run_mealy_with_whole_labels_counts_characters() {
+    let mut entry = mealy_entry();
+    add_mealy_transition(&mut entry, 0, 1, "123".to_string(), "01".to_string()).unwrap();
+    add_mealy_transition(&mut entry, 1, 0, "4".to_string(), "z".to_string()).unwrap();
+
+    let full = run_mealy(&entry, "1234").unwrap();
+    assert_eq!(full.output, "01z");
+    assert_eq!(full.steps.len(), 2);
+
+    let partial = run_mealy(&entry, "1235").unwrap();
+    assert_eq!(partial.output, "01");
+    assert_eq!(partial.steps.len(), 1);
+    assert_eq!(partial.steps[0].symbol, "123");
+
+    let stuck = run_mealy(&entry, "12").unwrap();
+    assert!(stuck.steps.is_empty());
+    assert!(stuck.output.is_empty());
+
+    let multi = multi_run_mealy(
+        &entry,
+        &[
+            "1234".to_string(),
+            "1235".to_string(),
+            "12".to_string(),
+            String::new(),
+        ],
+    )
+    .unwrap();
+    assert_eq!(
+        multi.iter().map(|r| r.isComplete).collect::<Vec<_>>(),
+        vec![true, false, false, true]
+    );
+    assert_eq!(multi[0].output, "01z");
+    assert_eq!(multi[1].output, "01");
+    assert!(multi[3].output.is_empty());
 }
