@@ -24,6 +24,7 @@ export const mealyService: IAutomatonService<
 
     async deleteAutomaton (automatonId: number) {
         await call("mealy_remove_automaton", { automatonId });
+        markDirty(automatonId, false);
     },
 
     async addState (automatonId: number, payload: MealyStatePayload) {
@@ -66,15 +67,17 @@ export const mealyService: IAutomatonService<
     },
 
     async addTransition (automatonId: number, from: number, to: number, symbolStr: string) {
-        const chunks = symbolStr.trim().split(/\s+/);
+        const tokens = symbolStr.trim().split(/\s+/).filter((token) => token !== "");
+        if (tokens.length === 0 || tokens.length % 2 !== 0) {
+            throw new Error("Укажите вход и выход для каждого перехода машины Мили");
+        }
         const newTransitions: TransitionMealyModel[] = [];
 
-        for (const chunk of chunks) {
-            const parts = chunk.split(/[→\-,;]/);
-            const input = parts.length >= 2 ? parts[0] : (chunk.length === 2 ? chunk[0] : undefined);
-            const output = parts.length >= 2 ? parts[1] : (chunk.length === 2 ? chunk[1] : undefined);
+        try {
+            for (let index = 0; index + 1 < tokens.length; index += 2) {
+                const input = tokens[index];
+                const output = tokens[index + 1];
 
-            if (input && output) {
                 const response = await call("mealy_add_transition", {
                     automatonId,
                     from,
@@ -84,6 +87,19 @@ export const mealyService: IAutomatonService<
                 });
                 newTransitions.push(...response);
             }
+        } catch (error) {
+            if (newTransitions.length > 0) {
+                try {
+                    await call("mealy_remove_transition", {
+                        automatonId,
+                        transitionsId: newTransitions.map((transition) => transition.id),
+                    });
+                } catch (rollbackError) {
+                    markDirty(automatonId, true);
+                    throw new Error(`Не удалось отменить добавление переходов: ${String(rollbackError)}`);
+                }
+            }
+            throw error;
         }
 
         markDirty(automatonId, true);
@@ -111,6 +127,7 @@ export const mealyService: IAutomatonService<
     },
 
     async removeTransition (automatonId: number, transitionsId: number[]) {
+        if (transitionsId.length === 0) return;
         await call("mealy_remove_transition", { automatonId, transitionsId });
         markDirty(automatonId, true);
     },

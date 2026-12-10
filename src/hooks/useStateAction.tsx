@@ -66,19 +66,13 @@ export const useStateActions = () => {
             };
             updateTab(newTabData);
         } catch (error) {
-            console.error("Ошибка при добавлении вершины:", error);
+            showSnackbar("error", `Ошибка при добавлении вершины: ${error instanceof Error ? error.message : String(error)}`);
         }
     };
 
     const removeState = async (id: number) => {
-        const connectedTransitions = currentTab.automaton.transitions.filter(
-            (t) => t.from === id || t.to === id,
-        );
-
         try {
-            await service.removeTransition(currentTab.id, connectedTransitions.map((t) => t.id));
             await service.removeState(currentTab.id, id);
-            const connectedIds: number[] = connectedTransitions.map((t) => t.id);
             const newTabData = {
                 ...currentTab,
                 selectedNodeId: currentTab.selectedNodeId === id ? null : currentTab.selectedNodeId,
@@ -86,13 +80,13 @@ export const useStateActions = () => {
                     ...currentTab.automaton,
                     states: currentTab.automaton.states.filter((state) => state.id !== id),
                     transitions: currentTab.automaton.transitions.filter(
-                        (t) => !connectedIds.includes(t.id),
+                        (t) => t.from !== id && t.to !== id,
                     ),
                 } as AutomatonModel,
             };
             updateTab(newTabData);
         } catch (error) {
-            console.error("Ошибка при удалении состояния:", error);
+            showSnackbar("error", `Ошибка при удалении состояния: ${error instanceof Error ? error.message : String(error)}`);
         }
     };
 
@@ -111,7 +105,7 @@ export const useStateActions = () => {
             };
             updateTab(newTabData);
         } catch (error) {
-            console.error("Ошибка при обновлении состояния:", error);
+            showSnackbar("error", `Ошибка при обновлении состояния: ${error instanceof Error ? error.message : String(error)}`);
         }
     };
 
@@ -139,7 +133,7 @@ export const useStateActions = () => {
             };
             updateTab(newTabData);
         } catch (error) {
-            console.error("Ошибка при сохранении позиции вершины:", error);
+            showSnackbar("error", `Ошибка при сохранении позиции вершины: ${error instanceof Error ? error.message : String(error)}`);
         }
     };
 
@@ -180,7 +174,7 @@ export const useStateActions = () => {
                             return response;
                         }
 
-                        else if (oldInitialStateId !== undefined && s.id === oldInitialStateId) {
+                        else if (isInitial && oldInitialStateId !== undefined && s.id === oldInitialStateId) {
                             showSnackbar("warning", "Начальное состояние было переопределено");
                             return { ...s, isInitial: false };
                         }
@@ -193,7 +187,7 @@ export const useStateActions = () => {
             };
             updateTab(newTabData);
         } catch (error) {
-            console.error("Ошибка при обновлении состояния:", error);
+            showSnackbar("error", `Ошибка при обновлении состояния: ${error instanceof Error ? error.message : String(error)}`);
         }
 
     };

@@ -1,5 +1,6 @@
 import { useCurrentTab, useTabs } from "@/context/TabsContext.tsx";
 import { modelServiceRegistry } from "@/services/ModelServiceRegistry.ts";
+import { useSnackbar } from "@/context/SnackbarContext.tsx";
 import { AppTab } from "@/types/Tabs.ts";
 import {
     AutomatonModel,
@@ -25,6 +26,7 @@ const getErrorMessage = (error: unknown): string => {
 export const useTransitionAction = () => {
     const currentTab = useCurrentTab();
     const { updateTab } = useTabs();
+    const { showSnackbar } = useSnackbar();
 
     const service = modelServiceRegistry.getService(currentTab.type);
 
@@ -40,7 +42,7 @@ export const useTransitionAction = () => {
             };
             updateTab(newTabData);
         } catch (error) {
-            console.error("Ошибка при добавлении перехода:", error);
+            showSnackbar("error", `Ошибка при добавлении перехода: ${error instanceof Error ? error.message : String(error)}`);
         }
     };
 
@@ -61,7 +63,7 @@ export const useTransitionAction = () => {
 
             updateTab(newTabData);
         } catch (error) {
-            console.error("Ошибка при удалении ребра:", error);
+            showSnackbar("error", `Ошибка при удалении ребра: ${error instanceof Error ? error.message : String(error)}`);
         }
     };
 

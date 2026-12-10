@@ -16,7 +16,7 @@ export default function SoloTesting() {
         setTestLine,
         isPlay,
         currentIndex,
-        symbols,
+        stepCount,
         traces,
         currentTab,
         handlePlay,
@@ -53,7 +53,7 @@ export default function SoloTesting() {
                         <Button
                             variant="control"
                             onClick={ handleStep }
-                            disabled={ currentIndex === symbols.length }
+                            disabled={ currentIndex === stepCount }
                         >
                             <Forward />
                             Шаг вперед
@@ -65,7 +65,7 @@ export default function SoloTesting() {
                     </div>
 
                     <div style={ { display: "flex", flexDirection: "row", gap: "8px" } }>
-                        <Button variant="control" fullWidth onClick={ handleFastForward } disabled={ currentIndex === symbols.length }>
+                        <Button variant="control" fullWidth onClick={ handleFastForward } disabled={ currentIndex === stepCount }>
                             <FastForward />
                             До конца
                         </Button>
@@ -82,8 +82,6 @@ export default function SoloTesting() {
                                 key={ i }
                                 traceSteps={ traceObj }
                                 currentIndex={ currentIndex }
-                                testLineLength={ testLine.length }
-                                symbols={ symbols }
                                 currentAutomaton={ currentTab.automaton }
                                 type={ currentTab.type }
                             />

@@ -28,14 +28,14 @@ export type AutomatonConfigs = {
 export const TABLE_CONFIGS: AutomatonConfigs = {
     FA: {
         separator: " ",
-        inlinePlaceholder: "abc",
-        editorPlaceholder: "a b c",
+        inlinePlaceholder: "a bc d",
+        editorPlaceholder: "a bc d",
         editorHint: "Переходы через пробел или с новой строки. eps — «$».",
         formatTransition: (t) => t.symbol,
         toEditorEntries: (transitions) =>
             transitions.map((t) => ({ symbol: t.symbol })),
         serializeTransitionsForEditor: (transitions) =>
-            transitions.map((t) => t.symbol).join("\n"),
+            transitions.map((t) => t.symbol).join(" "),
         parseTransitionsForEditor: (value) => {
             const symbols = value.split(/\s+/).filter((symbol) => symbol !== "");
 
@@ -49,46 +49,47 @@ export const TABLE_CONFIGS: AutomatonConfigs = {
         serializeEntryForAdd: (entry) => entry.symbol,
     },
     MEALY: {
-        separator: ", ",
-        inlinePlaceholder: "ab cd",
-        editorPlaceholder: "a b\nc d",
-        editorHint: "Каждая строка: вход пробел выход, без «/».",
-        formatTransition: (t, outputSeparator = " / ") => `${t.symbol}${outputSeparator}${t.output}`,
+        separator: " ",
+        inlinePlaceholder: "123 4 abc d",
+        editorPlaceholder: "123 4 abc d",
+        editorHint: "Пары через пробел: вход выход. eps запрещён.",
+        formatTransition: (t, outputSeparator = "⭢") => `${t.symbol}${outputSeparator}${t.output}`,
         toEditorEntries: (transitions) =>
             transitions.map((t) => ({ symbol: t.symbol, output: t.output })),
         serializeTransitionsForEditor: (transitions) =>
-            transitions.map((t) => `${t.symbol} ${t.output}`).join("\n"),
+            transitions
+                .flatMap((t) => [ t.symbol, String(t.output ?? "") ])
+                .filter((token) => token !== "")
+                .join(" "),
         parseTransitionsForEditor: (value) => {
             const entriesByInput = new Map<string, TransitionEditorEntry>();
-            const lines = value.split(/\r?\n/);
+            const tokens = value.trim().split(/\s+/).filter((token) => token !== "");
 
-            lines.forEach((rawLine, index) => {
-                const line = rawLine.trim();
-                if (line === "") return;
+            if (tokens.length % 2 !== 0) {
+                throw new Error(
+                    "Ожидались пары «вход выход» через пробел: например, «123 4 abc d».",
+                );
+            }
 
-                const match = /^(\S+) (\S+)$/.exec(line);
-                if (!match) {
-                    throw new Error(
-                        `Строка ${index + 1}: ожидался формат «вход выход» через один пробел.`,
-                    );
-                }
+            for (let index = 0; index < tokens.length; index += 2) {
+                const symbol = tokens[index];
+                const output = tokens[index + 1];
 
-                const [ , symbol, output ] = match;
                 if (symbol === EPS || output === EPS) {
-                    throw new Error(`Строка ${index + 1}: eps запрещён для машины Мили.`);
+                    throw new Error(`Переход ${index / 2 + 1}: eps запрещён для машины Мили.`);
                 }
 
                 entriesByInput.set(symbol, { symbol, output });
-            });
+            }
 
             return Array.from(entriesByInput.values());
         },
         getComparableValue: (entries) =>
-            entries.map((entry) => `${entry.symbol} ${entry.output ?? ""}`).sort().join("\n"),
+            entries.map((entry) => `${entry.symbol}→${entry.output ?? ""}`).sort().join("\n"),
         entryKey: (entry) => entry.symbol,
         transitionKey: (transition) => transition.symbol,
         getUpdateChanges: (transition, entry) =>
             transition.output === entry.output ? null : { output: entry.output },
-        serializeEntryForAdd: (entry) => `${entry.symbol},${entry.output ?? ""}`,
+        serializeEntryForAdd: (entry) => `${entry.symbol} ${entry.output ?? ""}`,
     },
 };

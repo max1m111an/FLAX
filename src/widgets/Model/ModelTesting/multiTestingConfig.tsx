@@ -2,6 +2,7 @@ import React from "react";
 import clsx from "clsx";
 import styles from "./ModelTestWidget.module.scss";
 import { LineTest, LineTestFA, LineTestMealy } from "@/types/Testing.ts";
+import { countConsumedTokens, splitTestInput } from "@/utils/testTokens.ts";
 
 const isFA = (trace: LineTest): trace is LineTestFA => "isFinal" in trace;
 const isMealy = (trace: LineTest): trace is LineTestMealy => "output" in trace;
@@ -22,12 +23,16 @@ export const TABLE_CONFIGS: Record<string, TableConfig> = {
         },
         renderInputCell: (trace) => {
             if (!isFA(trace)) return null;
+
+            const tokens = splitTestInput(trace.line);
+            const consumed = countConsumedTokens(tokens, trace.correctSymbols);
+
             return (
                 <div className={ styles.charCell }>
-                    {trace.line.split("").map((symbol, index) => (
+                    {tokens.map((token, index) => (
                         <span key={ index }
-                            className={ clsx(styles.resultChar, index < trace.correctSymbols ? styles.charSuccess : styles.charError) }>
-                            {symbol}
+                            className={ clsx(styles.resultChar, index < consumed ? styles.charSuccess : styles.charError) }>
+                            {token}
                         </span>
                     ))}
                 </div>
@@ -52,12 +57,13 @@ export const TABLE_CONFIGS: Record<string, TableConfig> = {
             if (!isMealy(trace)) return null;
 
             const textClass = trace.isComplete ? styles.charSuccess : styles.charError;
+            const tokens = splitTestInput(trace.line);
 
             return (
                 <div className={ styles.charCell }>
-                    {trace.line.split("").map((symbol, index) => (
+                    {tokens.map((token, index) => (
                         <span key={ index } className={ clsx(styles.resultChar, textClass) }>
-                            {symbol}
+                            {token}
                         </span>
                     ))}
                 </div>
