@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { Modal } from "@/components/Modal/Modal.tsx";
 import { Button } from "@/components/ui/Button/Button.tsx";
 import { Textfield } from "@/components/ui/Textfield/Textfield.tsx";
-import type { libraries } from "@/services/projects.ts";
+import type { ProjectStorage } from "@/services/projects.ts";
 import { useSnackbar } from "@/context/SnackbarContext.tsx";
 import Upload from "@/assets/svg/Uploud.svg?react";
 import Circle from "@/assets/svg/Circle.svg?react";
@@ -25,38 +25,82 @@ import { isDirty, markDirty } from "@/services/dirtyState.ts";
 export default function ModelControlWidget() {
     const { showSnackbar } = useSnackbar();
     const [ saving, setSaving ] = useState(false);
-    const [ destination, setDestination ] = useState<keyof typeof libraries | null>(null);
+    const [ destination, setDestination ] = useState<ProjectStorage | null>(null);
+    const [ conflict, setConflict ] = useState(false);
     const [ name, setName ] = useState("");
     const currentTab = useCurrentTab();
-    const { updateTab, saveTab, renameProjectTab } = useTabs();
+    const { updateTab, saveTab, updateProjectTab, openProject } = useTabs();
     const { addFile } = useRecentFiles();
 
     const latestTab = useRef(currentTab);
     latestTab.current = currentTab;
 
-    function requestSave(target: keyof typeof libraries) {
-        setName(currentTab.title);
-        setDestination(target);
-    }
-
-    async function saveProject() {
-        const title = name.trim();
-        if (!destination || !title || saving) return;
+    async function saveProject(target: ProjectStorage, proposedName?: string, asCopy = false) {
+        if (saving || proposedName?.trim() === "") return;
         setSaving(true);
         try {
-            const { cloud, libraries } = await import("@/services/projects.ts");
-            if (destination === "cloud" && !(await cloud?.auth.getSession())?.data.session) {
+            const { cloud, libraries, nextProjectVersion, ProjectConflict } = await import("@/services/projects.ts");
+            if (target === "cloud" && !(await cloud?.auth.getSession())?.data.session) {
                 showSnackbar("warning", "Для сохранения войдите в аккаунт в разделе «Мои проекты → В облаке»");
                 return;
             }
-            await libraries[destination].save({ id: currentTab.projectId, name: title,
-                automaton_type: currentTab.type, model_data: currentTab.automaton, updated_at: new Date().toISOString() });
-            renameProjectTab(currentTab.projectId, title);
+
+            const library = libraries[target];
+            const existing = asCopy ? null : await library.find(currentTab.projectId);
+            const title = existing?.name ?? proposedName?.trim() ?? (currentTab.projectStorage ? currentTab.title : undefined);
+            if (!title) {
+                setName(currentTab.title);
+                setDestination(target);
+                return;
+            }
+
+            const expected = target === "cloud" && !asCopy ? currentTab.cloudVersion : undefined;
+            const updatedAt = nextProjectVersion(expected);
+            try {
+                await library.save({
+                    id: asCopy ? crypto.randomUUID() : currentTab.projectId,
+                    name: asCopy ? `${currentTab.title} (копия)` : title,
+                    automaton_type: currentTab.type,
+                    model_data: currentTab.automaton,
+                    updated_at: updatedAt,
+                }, expected);
+            } catch (error) {
+                if (error instanceof ProjectConflict) {
+                    setDestination(null);
+                    setConflict(true);
+                    showSnackbar("warning", error.message);
+                    return;
+                }
+                throw error;
+            }
+
+            if (!asCopy) {
+                const storage = currentTab.projectStorage ?? target;
+                updateProjectTab(currentTab.id, {
+                    projectStorage: storage,
+                    title: storage === target ? title : currentTab.title,
+                    ...(target === "cloud" ? { cloudVersion: updatedAt } : {}),
+                });
+                if (!currentTab.savedPath && latestTab.current.automaton === currentTab.automaton) markDirty(currentTab.id, false);
+            }
             setDestination(null);
-            if (!currentTab.savedPath && latestTab.current.automaton === currentTab.automaton) markDirty(currentTab.id, false);
-            showSnackbar("success", destination === "local" ? "Проект сохранён на компьютере" : "Проект сохранён в облаке");
+            setConflict(false);
+            showSnackbar("success", asCopy ? "Правки сохранены отдельной копией в облаке"
+                : target === "local" ? "Проект сохранён на компьютере" : "Проект сохранён в облаке");
         } catch (error) {
             showSnackbar("error", error && typeof error === "object" && "message" in error ? String(error.message) : "Не удалось сохранить проект");
+        } finally {
+            setSaving(false);
+        }
+    }
+
+    async function openCloudVersion() {
+        setSaving(true);
+        try {
+            await openProject(currentTab.projectId, "cloud", true);
+            setConflict(false);
+        } catch (error) {
+            showSnackbar("error", error && typeof error === "object" && "message" in error ? String(error.message) : "Не удалось открыть облачную версию");
         } finally {
             setSaving(false);
         }
@@ -81,13 +125,22 @@ export default function ModelControlWidget() {
         <div className={ styles.modelLeftControlWrapper }>
             <Modal isOpen={ destination !== null } onClose={ () => { if (!saving) setDestination(null); } }>
                 <form role="dialog" aria-modal="true" aria-labelledby="save-project-title" className={ styles.saveProjectForm }
-                    onSubmit={ (e) => { e.preventDefault(); void saveProject(); } }>
+                    onSubmit={ (e) => { e.preventDefault(); if (destination) void saveProject(destination, name); } }>
                     <h2 id="save-project-title">{destination === "cloud" ? "Сохранить в облако" : "Сохранить на компьютере"}</h2>
                     <label>Название проекта<Textfield autoFocus required value={ name }
                         onFocus={ (e) => e.target.select() } onChange={ (e) => setName(e.target.value) } /></label>
                     <footer><Button type="button" variant="control" disabled={ saving } onClick={ () => setDestination(null) }>Отмена</Button>
                         <Button disabled={ saving || !name.trim() }>Сохранить</Button></footer>
                 </form>
+            </Modal>
+            <Modal isOpen={ conflict } onClose={ () => { if (!saving) setConflict(false); } }>
+                <section role="dialog" aria-modal="true" aria-labelledby="cloud-conflict-title" className={ styles.saveProjectForm }>
+                    <h2 id="cloud-conflict-title">Облачная копия отличается</h2>
+                    <p>Открытие облачной версии заменит текущий граф. Чтобы сохранить свои правки, сделайте отдельную копию.</p>
+                    <Button disabled={ saving } onClick={ () => saveProject("cloud", currentTab.title, true) }>Сохранить отдельную копию</Button>
+                    <Button variant="control" fullWidth disabled={ saving } onClick={ openCloudVersion }>Заменить граф облачной версией</Button>
+                    <Button variant="control" fullWidth disabled={ saving } onClick={ () => setConflict(false) }>Вернуться к редактированию</Button>
+                </section>
             </Modal>
             <div className={ styles.modelTopGroup }>
                 {/*<Cursor
@@ -152,10 +205,10 @@ export default function ModelControlWidget() {
 
                     <DropdownMenu.Content className={ styles.dropdown } onCloseAutoFocus={ (e) => { if (destination) e.preventDefault(); } }>
                         <DropdownMenu.Group>
-                            <DropdownMenu.Item className={ styles.item } disabled={ saving } onSelect={ () => requestSave("local") }>
+                            <DropdownMenu.Item className={ styles.item } disabled={ saving } onSelect={ () => saveProject("local") }>
                                 <Save /> Сохранить на компьютере
                             </DropdownMenu.Item>
-                            <DropdownMenu.Item className={ styles.item } disabled={ saving } onSelect={ () => requestSave("cloud") }>
+                            <DropdownMenu.Item className={ styles.item } disabled={ saving } onSelect={ () => saveProject("cloud") }>
                                 <Upload /> Сохранить в облако
                             </DropdownMenu.Item>
                             <DropdownMenu.Item className={ styles.item } onClick={ handleSaveJFF }>

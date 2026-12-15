@@ -5,7 +5,7 @@ import ArrowRight from "@/assets/svg/ArrowRight.svg?react";
 import { useRecentFiles, RecentFile } from "@/context/RecentFilesContext.tsx";
 import { useTabs } from "@/context/TabsContext.tsx";
 import styles from "../../scenes/MainScene.module.scss";
-import { useNavigate } from "react-router-dom";
+import { useSnackbar } from "@/context/SnackbarContext.tsx";
 import { models } from "@/data/Models.ts";
 
 const pluralHours = (n: number): string => {
@@ -101,9 +101,9 @@ const getDisplayNames = (files: RecentFile[]): Map<string, string> => {
 
 export default function MainHistoryWidget() {
     const { files, clearFiles } = useRecentFiles();
-    const { loadTab, tabs } = useTabs();
+    const { loadTab, openProject } = useTabs();
+    const { showSnackbar } = useSnackbar();
     const [ now, setNow ] = useState(() => Date.now());
-    const navigate = useNavigate();
 
     useEffect(() => {
         const timer = setInterval(() => setNow(Date.now()), 60_000);
@@ -114,15 +114,15 @@ export default function MainHistoryWidget() {
         return null;
     }
 
-    const displayNames = getDisplayNames(files);
+    const displayNames = getDisplayNames(files.filter((file) => !file.project));
 
-    const openRecent = async (path: string) => {
-        const existingTab = tabs.find((tab) => tab.savedPath === path);
-        if (existingTab) {
-            navigate(`/models/${existingTab.id}`);
-            return;
+    const openRecent = async (file: RecentFile) => {
+        try {
+            if (file.project) await openProject(file.project.id, file.project.storage);
+            else await loadTab(file.path);
+        } catch (error) {
+            showSnackbar("error", error && typeof error === "object" && "message" in error ? String(error.message) : "Не удалось открыть проект");
         }
-        loadTab(path);
     };
 
     return (
@@ -143,13 +143,13 @@ export default function MainHistoryWidget() {
                         <div
                             key={ file.path }
                             className={ styles.recentCard }
-                            onClick={ () => openRecent(file.path) }
+                            onClick={ () => openRecent(file) }
                         >
                             <Icon className={ styles.recentIcon } />
 
                             <div className={ styles.recentNameTimeCardWrapper }>
                                 <p className={ styles.recentName }>{displayNames.get(file.path) ?? file.name}</p>
-                                <p className={ styles.recentTime }>{formatTime(file.timestamp, now)}</p>
+                                <p className={ styles.recentTime }>{file.project && (file.project.storage === "cloud" ? "В облаке · " : "На компьютере · ")}{formatTime(file.timestamp, now)}</p>
                             </div>
                             <ArrowRight className={ styles.recentArrow } />
                         </div>

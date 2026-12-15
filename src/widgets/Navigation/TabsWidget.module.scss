@@ -115,3 +115,18 @@
     background: var(--bg-base);
   }
 }
+
+.storage {
+  display: inline-flex;
+  color: var(--text-secondary);
+
+  .active &,
+  .tab:hover & {
+    color: inherit;
+  }
+
+  svg {
+    width: 14px;
+    height: 14px;
+  }
+}

@@ -6,6 +6,8 @@ import HomeIcon from "@/assets/svg/Home.svg?react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import Plus from "@/assets/svg/Plus.svg?react";
 import Cancel from "@/assets/svg/Cancel.svg?react";
+import Cloud from "@/assets/svg/Cloud.svg?react";
+import Monitor from "@/assets/svg/Monitor.svg?react";
 import { useTabs } from "@/context/TabsContext.tsx";
 import { subscribeDirty, getDirtySnapshot } from "@/services/dirtyState.ts";
 import clsx from "clsx";
@@ -30,6 +32,13 @@ export default function TabsWidget() {
                     <span className={ clsx(styles.title, typeof tab.id === "number" && dirtyTabs.has(tab.id) && styles.isDirty) }>
                         {tab.title}
                     </span>
+                    {"automaton" in tab && tab.projectStorage && (
+                        <span className={ styles.storage } role="img"
+                            aria-label={ tab.projectStorage === "cloud" ? "В облаке" : "На компьютере" }
+                            title={ tab.projectStorage === "cloud" ? "В облаке" : "На компьютере" }>
+                            {tab.projectStorage === "cloud" ? <Cloud aria-hidden /> : <Monitor aria-hidden />}
+                        </span>
+                    )}
                     <Cancel className={ styles.cancelIcon } onClick={ (event) => {
                         event.preventDefault();
                         event.stopPropagation();

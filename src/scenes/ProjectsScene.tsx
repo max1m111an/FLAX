@@ -159,8 +159,8 @@ export default function ProjectsScene() {
                     {editing === row.id ? <form id={ `rename-${row.id}` } className={ styles.actions } onSubmit={ (e) => {
                         e.preventDefault();
                         void run(async () => {
-                            await library.rename(row.id, renamed.trim());
-                            renameProjectTab(row.id, renamed.trim());
+                            const version = await library.rename(row.id, renamed.trim(), row.updated_at);
+                            renameProjectTab(row.id, location, renamed.trim(), row.updated_at, version);
                         }, "Проект переименован");
                     } }>
                         <Button disabled={ busy || !renamed.trim() }>Сохранить</Button>
@@ -171,7 +171,7 @@ export default function ProjectsScene() {
                         </Button>
                         <Button variant="control" onClick={ () => setDeleting("") }>Отмена</Button>
                     </div> : <div className={ styles.actions }>
-                        <Button variant="control" disabled={ busy } onClick={ () => run(() => openProject(row.id, () => library.get(row.id)), "Проект открыт") }>Открыть <Arrow /></Button>
+                        <Button variant="control" disabled={ busy } onClick={ () => run(() => openProject(row.id, location), "Проект открыт") }>Открыть <Arrow /></Button>
                         <IconButton title="Переименовать" aria-label="Переименовать" disabled={ busy } onClick={ () => { setEditing(row.id); setRenamed(row.name); } }><Edit /></IconButton>
                         <IconButton title="Удалить" aria-label="Удалить" disabled={ busy } onClick={ () => setDeleting(row.id) }><Trash /></IconButton>
                     </div>}

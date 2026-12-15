@@ -15,18 +15,19 @@ import { jffService } from "@/services/jffService.ts";
 import { isDirty, markDirty } from "@/services/dirtyState.ts";
 
 
-import { Project } from "@/services/projects.ts";
+import type { Project, ProjectStorage } from "@/services/projects.ts";
 import { restoreProject } from "@/services/restoreProject.ts";
 
 interface TabsContextProps {
-    renameProjectTab: (projectId: string, title: string) => void;
-    openProject: (id: string, load: () => Promise<Project>) => Promise<void>;
+    updateProjectTab: (id: number, changes: Partial<Pick<AppTab, "title" | "projectStorage" | "cloudVersion">>) => void;
+    renameProjectTab: (projectId: string, storage: ProjectStorage, title: string, previous: string, version: string | void) => void;
+    openProject: (id: string, storage: ProjectStorage, reload?: boolean) => Promise<void>;
     tabs: NavigationTab[];
     addTab: (model: Model, type?: string) => Promise<AppTab | void>;
     openSettingsTab: (icon: SettingsTab["icon"]) => void;
     removeTab: (tab: NavigationTab) => void;
     updateTab: (updatedTab: AppTab) => void;
-    loadTab: (path: string) => void;
+    loadTab: (path: string) => Promise<void>;
     saveTab: (currentTab: AppTab, isSaveAs?: boolean) => Promise<boolean>;
 }
 
@@ -37,7 +38,7 @@ export const TabsProvider = ({ children }: { children: ReactNode }) => {
     const [ pendingCloseTab, setPendingCloseTab ] = useState<AppTab | null>(null);
     const navigate = useNavigate();
     const location = useLocation();
-    const { addFile } = useRecentFiles();
+    const { addFile, addProject } = useRecentFiles();
 
     const [ previousPath, setPreviousPath ] = useState("");
     if (previousPath !== location.pathname) {
@@ -92,15 +93,46 @@ export const TabsProvider = ({ children }: { children: ReactNode }) => {
         navigate(tabPath(await pending));
     };
 
-    const openProject = (id: string, load: () => Promise<Project>) => openOnce(
-        `project:${id}`, tabs.find((tab) => "automaton" in tab && tab.projectId === id), async () => {
-            const project = await load();
+    const openProject = async (id: string, storage: ProjectStorage, reload = false) => {
+        const existing = tabs.find((tab): tab is AppTab => "automaton" in tab && tab.projectId === id);
+        if (!reload && existing?.projectStorage === storage) {
+            addProject({ id, name: existing.title, automaton_type: existing.type, updated_at: "" }, storage);
+            navigate(tabPath(existing));
+            return;
+        }
+        if (!reload && existing && isDirty(existing.id)) {
+            throw new Error("Сохраните правки в открытой вкладке перед переключением на другую копию");
+        }
+
+        const key = `project:${id}`;
+        if (pendingOpens.current.has(key)) return;
+        const pending = (async () => {
+            const { libraries } = await import("@/services/projects.ts");
+            const project: Project = await libraries[storage].get(id);
             const model = models.find((entry) => entry.type === project.automaton_type);
             if (!model) throw new Error("Неизвестный тип автомата");
             const restored = await restoreProject(project);
-            return { ...buildTab(restored, model.icon, model.type), projectId: project.id, title: project.name };
-        },
-    );
+            if (existing) {
+                try {
+                    if (!reload && isDirty(existing.id)) throw new Error("В открытой вкладке появились правки");
+                    await modelServiceRegistry.getService(existing.type).deleteAutomaton(existing.id);
+                    markDirty(existing.id, false);
+                } catch (error) {
+                    await modelServiceRegistry.getService(model.type).deleteAutomaton(restored.id);
+                    throw error;
+                }
+            }
+            const tab = { ...buildTab(restored, model.icon, model.type), projectId: id, title: project.name,
+                projectStorage: storage, cloudVersion: storage === "cloud" ? project.updated_at : undefined };
+            setTabs((prev) => prev.some((item) => item.id === existing?.id)
+                ? prev.map((item) => item.id === existing?.id ? tab : item)
+                : [ ...prev, tab ]);
+            addProject(project, storage);
+            return tab;
+        })().finally(() => pendingOpens.current.delete(key));
+        pendingOpens.current.set(key, pending);
+        navigate(tabPath(await pending));
+    };
 
     const loadTab = (path: string) => openOnce(`file:${path}`, tabs.find((tab) => tab.savedPath === path), async () => {
         const { data } = await jffService.loadJff({ path });
@@ -110,8 +142,17 @@ export const TabsProvider = ({ children }: { children: ReactNode }) => {
         return buildTab(data, model.icon, model.type, true, path);
     });
 
-    const renameProjectTab = (projectId: string, title: string) => {
-        setTabs((prev) => prev.map((tab) => "automaton" in tab && tab.projectId === projectId ? { ...tab, title } : tab));
+    const updateProjectTab: TabsContextProps["updateProjectTab"] = (id, changes) => {
+        setTabs((prev) => prev.map((tab) => tab.id === id ? { ...tab, ...changes } : tab));
+    };
+
+    const renameProjectTab: TabsContextProps["renameProjectTab"] = (projectId, storage, title, previous, version) => {
+        setTabs((prev) => prev.map((tab) => {
+            if (!("automaton" in tab) || tab.projectId !== projectId) return tab;
+            return { ...tab, title: tab.projectStorage === storage ? title : tab.title,
+                cloudVersion: version && tab.cloudVersion && Date.parse(tab.cloudVersion) === Date.parse(previous)
+                    ? version : tab.cloudVersion };
+        }));
     };
 
     const updateTab = (updatedTab: AppTab) => {
@@ -210,7 +251,7 @@ export const TabsProvider = ({ children }: { children: ReactNode }) => {
     };
 
     return (
-        <TabsContext.Provider value={ { tabs, addTab, removeTab, updateTab, loadTab, openProject, renameProjectTab, openSettingsTab, saveTab } }>
+        <TabsContext.Provider value={ { tabs, addTab, removeTab, updateTab, loadTab, openProject, updateProjectTab, renameProjectTab, openSettingsTab, saveTab } }>
             {children}
             {pendingCloseTab && (
                 <ConfirmCloseModal

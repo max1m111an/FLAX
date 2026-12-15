@@ -1,3 +1,4 @@
+import type { ProjectStorage } from "@/services/projects.ts";
 import { AutomatonModel } from "@/types/Automaton.ts";
 import { ComponentType, SVGProps } from "react";
 import { AutomatonType } from "@/types/Payloads.ts";
@@ -20,6 +21,8 @@ export interface BaseTab {
 
 export interface FATab extends BaseTab{
     projectId: string;
+    projectStorage?: ProjectStorage;
+    cloudVersion?: string;
     automaton: AutomatonModel;
     activeControl: ActiveControl;
     activePanel: string | null;

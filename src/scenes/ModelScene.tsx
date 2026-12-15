@@ -15,8 +15,8 @@ export default function ModelScene() {
     return (
         <CurrentTabContext.Provider value={ currentTab }>
             <div className={ styles.modelContainer }>
-                <ModelControlWidget />
-                <ModelCanvasWidget key={ currentTab.id } automaton={ currentTab.automaton } />
+                <ModelControlWidget key={ `controls-${currentTab.id}` } />
+                <ModelCanvasWidget key={ `canvas-${currentTab.id}` } automaton={ currentTab.automaton } />
                 <div className={ currentTab.activePanel != "play" ? styles.hidden : undefined }>
                     <ModelTestWidget key={ currentTab.id } />
                 </div>

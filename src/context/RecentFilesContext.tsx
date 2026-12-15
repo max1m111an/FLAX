@@ -1,15 +1,18 @@
 import { createContext, useContext, ReactNode, useState } from "react";
+import type { ProjectStorage, ProjectSummary } from "@/services/projects.ts";
 import { AutomatonType } from "@/types/Payloads.ts";
 
 interface RecentFilesContextProps {
     files: RecentFile[];
     addFile: (path: string, icon: AutomatonType) => void;
+    addProject: (project: ProjectSummary, storage: ProjectStorage) => void;
     clearFiles: () => void;
     removeFile: (path: string) => void;
 }
 
 export interface RecentFile {
     path: string;
+    project?: { id: string; storage: ProjectStorage };
     name: string;
     timestamp: number;
     icon: AutomatonType;
@@ -34,6 +37,12 @@ export const RecentFilesProvider = ({ children }: { children: ReactNode }) => {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
     };
 
+    const addProject = (project: ProjectSummary, storage: ProjectStorage) => {
+        const path = `project:${project.id}`;
+        persist([ { path, name: project.name, icon: project.automaton_type, timestamp: Date.now(),
+            project: { id: project.id, storage } }, ...files.filter((file) => file.path !== path) ].slice(0, MAX_FILES));
+    };
+
     const addFile = (path: string, icon: AutomatonType) => {
         const name = path.split(/[/\\]/).filter(Boolean).pop() || path;
         const updated = [
@@ -56,7 +65,7 @@ export const RecentFilesProvider = ({ children }: { children: ReactNode }) => {
     };
 
     return (
-        <RecentFilesContext.Provider value={ { files, addFile, clearFiles, removeFile } }>
+        <RecentFilesContext.Provider value={ { files, addFile, addProject, clearFiles, removeFile } }>
             {children}
         </RecentFilesContext.Provider>
     );
