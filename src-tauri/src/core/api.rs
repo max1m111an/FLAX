@@ -115,7 +115,12 @@ pub(crate) fn save_automaton(entry: &AutomatonData, path: &str) -> Result<(), Re
     let content = match entry.automatonType {
         AutomatonType::FA => crate::fa::jff::to_jff(entry),
         AutomatonType::MEALY => crate::mealy::jff::to_jff(entry),
-        AutomatonType::MOORE => crate::moore::jff::to_jff(entry),
+        AutomatonType::MOORE => {
+            return Err(Response {
+                status: 400,
+                message: "Сохранение машины Мура пока не реализовано".to_string(),
+            });
+        }
     };
 
     save_file_with(path, &content)

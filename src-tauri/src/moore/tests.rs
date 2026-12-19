@@ -1,11 +1,43 @@
-//! Тесты машин Мура (текущий скоуп: типы + create/remove).
+//! Тесты машин Мура.
 
 use std::collections::{HashMap, HashSet};
 
 use crate::core::automaton::AutomatonStore;
-use crate::core::types::AutomatonType;
-use crate::moore::api::create_new_moore;
+use crate::core::types::{AutomatonData, AutomatonType, StateData};
+use crate::fa::api::remove_transitions;
+use crate::moore::api::{
+    add_moore_transition, create_new_moore, update_moore_transition,
+};
 use crate::moore::types::{MMr, MooreTransition};
+
+fn moore_entry() -> AutomatonData {
+    AutomatonData {
+        id: 2,
+        name: "M".to_string(),
+        automatonType: AutomatonType::MOORE,
+        states: vec![
+            StateData {
+                id: 0,
+                label: "q0".to_string(),
+                x: 0.0,
+                y: 0.0,
+                isInitial: true,
+                isFinal: None,
+                output: Some("0".to_string()),
+            },
+            StateData {
+                id: 1,
+                label: "q1".to_string(),
+                x: 200.0,
+                y: 0.0,
+                isInitial: false,
+                isFinal: None,
+                output: Some("1".to_string()),
+            },
+        ],
+        transitions: vec![],
+    }
+}
 
 #[test]
 fn builder_creates_valid_mmr() {
@@ -88,6 +120,103 @@ fn create_new_assigns_fresh_ids() {
     let first = create_new_moore(&store, None);
     let second = create_new_moore(&store, None);
     assert_ne!(first.id, second.id);
+}
+
+#[test]
+fn add_transition_stores_input_without_output() {
+    let mut entry = moore_entry();
+
+    let created = add_moore_transition(&mut entry, 0, 1, "a").expect("переход должен создаться");
+
+    assert_eq!(created.from, 0);
+    assert_eq!(created.to, 1);
+    assert_eq!(created.symbol, 'a');
+    assert_eq!(created.output, None);
+    assert_eq!(entry.transitions.len(), 1);
+}
+
+#[test]
+fn add_transition_assigns_fresh_ids() {
+    let mut entry = moore_entry();
+
+    let first = add_moore_transition(&mut entry, 0, 1, "a").expect("первый переход");
+    let second = add_moore_transition(&mut entry, 1, 0, "b").expect("второй переход");
+
+    assert_ne!(first.id, second.id);
+    assert_eq!(entry.transitions.len(), 2);
+}
+
+#[test]
+fn add_transition_fails_on_unknown_states() {
+    let mut entry = moore_entry();
+
+    assert!(add_moore_transition(&mut entry, 99, 1, "a").is_err());
+    assert!(add_moore_transition(&mut entry, 0, 99, "a").is_err());
+    assert!(entry.transitions.is_empty());
+}
+
+#[test]
+fn add_transition_fails_on_conflicting_input_from_same_state() {
+    let mut entry = moore_entry();
+    add_moore_transition(&mut entry, 0, 1, "a").expect("первый переход");
+
+    let err = add_moore_transition(&mut entry, 0, 0, "a").expect_err("конфликт должен падать");
+    assert!(err.contains("уже существует"));
+    assert_eq!(entry.transitions.len(), 1);
+}
+
+#[test]
+fn add_transition_fails_on_epsilon_input() {
+    let mut entry = moore_entry();
+
+    assert!(add_moore_transition(&mut entry, 0, 1, "$").is_err());
+    assert!(entry.transitions.is_empty());
+}
+
+#[test]
+fn update_transition_changes_symbol() {
+    let mut entry = moore_entry();
+    let created = add_moore_transition(&mut entry, 0, 1, "a").expect("переход");
+
+    let updated = update_moore_transition(&mut entry, created.id, Some("b".to_string())).expect("обновление");
+
+    assert_eq!(updated.symbol, 'b');
+    assert_eq!(updated.output, None);
+    assert_eq!(updated.from, 0);
+    assert_eq!(updated.to, 1);
+    assert_eq!(entry.transitions[0].symbol, 'b');
+}
+
+#[test]
+fn update_transition_rejects_conflict() {
+    let mut entry = moore_entry();
+    add_moore_transition(&mut entry, 0, 1, "a").expect("первый переход");
+    let second = add_moore_transition(&mut entry, 0, 0, "b").expect("второй переход");
+
+    let err = update_moore_transition(&mut entry, second.id, Some("a".to_string()))
+        .expect_err("конфликт должен падать");
+    assert!(err.contains("уже существует"));
+}
+
+#[test]
+fn update_transition_rejects_epsilon() {
+    let mut entry = moore_entry();
+    let created = add_moore_transition(&mut entry, 0, 1, "a").expect("переход");
+
+    assert!(update_moore_transition(&mut entry, created.id, Some("$".to_string())).is_err());
+    assert_eq!(entry.transitions[0].symbol, 'a');
+}
+
+#[test]
+fn remove_transition_removes_only_requested_ids() {
+    let mut entry = moore_entry();
+    let first = add_moore_transition(&mut entry, 0, 1, "a").expect("первый переход");
+    let second = add_moore_transition(&mut entry, 1, 0, "b").expect("второй переход");
+
+    remove_transitions(&mut entry, &[first.id]).expect("удаление");
+
+    assert_eq!(entry.transitions.len(), 1);
+    assert_eq!(entry.transitions[0].id, second.id);
 }
 
 #[test]
