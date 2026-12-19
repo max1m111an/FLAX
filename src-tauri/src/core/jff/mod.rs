@@ -77,8 +77,8 @@ pub fn read_type(root: Node) -> String {
 /// формальный язык.
 ///
 /// Тип `fa` разбирается модулем `crate::fa::jff`, `mealy` — модулем
-/// `crate::mealy::jff`. Для всех остальных типов возвращается заглушка
-/// [`JffParsed::Grammar`].
+/// `crate::mealy::jff`, `moore` — модулем `crate::moore::jff`. Для всех
+/// остальных типов возвращается заглушка [`JffParsed::Grammar`].
 pub fn parse_jff(xml: &str) -> Result<JffParsed, String> {
     let doc = roxmltree::Document::parse(xml).map_err(|e| format!("Некорректный XML: {}", e))?;
     let root = doc.root_element();
@@ -94,6 +94,10 @@ pub fn parse_jff(xml: &str) -> Result<JffParsed, String> {
         "mealy" => Ok(JffParsed::Automaton(
             AutomatonType::MEALY,
             crate::mealy::jff::parse_automaton(root)?,
+        )),
+        "moore" => Ok(JffParsed::Automaton(
+            AutomatonType::MOORE,
+            crate::moore::jff::parse_automaton(root)?,
         )),
         _ => Ok(JffParsed::Grammar(JffGrammar {})),
     }
@@ -214,6 +218,7 @@ pub fn parse_states(automaton: Node) -> Result<Vec<StateData>, String> {
             y,
             isInitial: is_initial,
             isFinal: Some(is_final),
+            output: None,
         });
     }
 

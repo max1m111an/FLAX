@@ -1265,6 +1265,7 @@ fn data_to_fa_ignores_orphan_transitions() {
             y: 0.0,
             isInitial: true,
             isFinal: Some(false),
+            output: None,
         },
         StateData {
             id: 1,
@@ -1273,6 +1274,7 @@ fn data_to_fa_ignores_orphan_transitions() {
             y: 0.0,
             isInitial: false,
             isFinal: Some(true),
+            output: None,
         },
     ];
     let transitions = vec![
@@ -1537,6 +1539,7 @@ fn multi_run_state(id: i32, is_initial: bool, is_final: bool) -> StateData {
         y: 0.0,
         isInitial: is_initial,
         isFinal: Some(is_final),
+        output: None,
     }
 }
 
@@ -1947,6 +1950,7 @@ fn fa_generate_inputs_command_path_keeps_loop_strings() {
             y: 0.0,
             isInitial: true,
             isFinal: Some(true),
+            output: None,
         }],
         transitions: vec![TransitionData {
             id: 1,

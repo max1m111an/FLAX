@@ -9,7 +9,7 @@ use crate::mealy::api::{
     add_mealy_transition, create_new_mealy, data_to_mm, multi_run_mealy, run_mealy,
     update_mealy_transition,
 };
-use crate::mealy::types::{MM, MealyTransition};
+use crate::mealy::types::{MMl, MealyTransition};
 
 fn mealy_entry() -> AutomatonData {
     AutomatonData {
@@ -24,6 +24,7 @@ fn mealy_entry() -> AutomatonData {
                 y: 0.0,
                 isInitial: true,
                 isFinal: None,
+                output: None,
             },
             StateData {
                 id: 1,
@@ -32,6 +33,7 @@ fn mealy_entry() -> AutomatonData {
                 y: 0.0,
                 isInitial: false,
                 isFinal: None,
+                output: None,
             },
         ],
         transitions: vec![],
@@ -48,7 +50,7 @@ fn run_entry() -> AutomatonData {
 
 #[test]
 fn builder_creates_valid_mm() {
-    let mm = MM::builder()
+    let mm = MMl::builder()
         .state(0)
         .state(1)
         .set_initial(0)
@@ -62,13 +64,13 @@ fn builder_creates_valid_mm() {
 
 #[test]
 fn builder_fails_without_initial() {
-    let result = MM::builder().state(0).transition(0, 'a', 1, '0').build();
+    let result = MMl::builder().state(0).transition(0, 'a', 1, '0').build();
     assert!(result.is_err());
 }
 
 #[test]
 fn builder_registers_input_output_and_states() {
-    let mm = MM::builder()
+    let mm = MMl::builder()
         .set_initial(0)
         .transition(0, 'a', 1, '1')
         .build()
@@ -82,7 +84,7 @@ fn builder_registers_input_output_and_states() {
 
 #[test]
 fn builder_accepts_explicit_alphabets() {
-    let mm = MM::builder()
+    let mm = MMl::builder()
         .inputs(&['a', 'b'])
         .outputs(&['0', '1'])
         .set_initial(0)
@@ -96,7 +98,7 @@ fn builder_accepts_explicit_alphabets() {
 
 #[test]
 fn new_fails_when_initial_missing() {
-    let result = MM::new(
+    let result = MMl::new(
         HashSet::from([0]),
         HashSet::from(['a']),
         HashSet::from(['0']),
@@ -112,7 +114,7 @@ fn new_fails_on_unknown_transition_state() {
     let inputs = HashSet::from(['a']);
     let outputs = HashSet::from(['0']);
 
-    let bad_from = MM::new(
+    let bad_from = MMl::new(
         states.clone(),
         inputs.clone(),
         outputs.clone(),
@@ -121,7 +123,7 @@ fn new_fails_on_unknown_transition_state() {
     );
     assert!(bad_from.is_err());
 
-    let bad_to = MM::new(
+    let bad_to = MMl::new(
         states,
         inputs,
         outputs,
@@ -133,7 +135,7 @@ fn new_fails_on_unknown_transition_state() {
 
 #[test]
 fn new_fails_on_input_outside_alphabet() {
-    let result = MM::new(
+    let result = MMl::new(
         HashSet::from([0, 1]),
         HashSet::from(['a']),
         HashSet::from(['0']),
@@ -145,7 +147,7 @@ fn new_fails_on_input_outside_alphabet() {
 
 #[test]
 fn new_fails_on_output_outside_alphabet() {
-    let result = MM::new(
+    let result = MMl::new(
         HashSet::from([0, 1]),
         HashSet::from(['a']),
         HashSet::from(['0']),
@@ -157,7 +159,7 @@ fn new_fails_on_output_outside_alphabet() {
 
 #[test]
 fn new_fails_on_conflicting_state_input_pair() {
-    let result = MM::new(
+    let result = MMl::new(
         HashSet::from([0, 1]),
         HashSet::from(['a']),
         HashSet::from(['0', '1']),
@@ -172,7 +174,7 @@ fn new_fails_on_conflicting_state_input_pair() {
 
 #[test]
 fn step_returns_target_and_output() {
-    let mm = MM::builder()
+    let mm = MMl::builder()
         .set_initial(0)
         .transition(0, 'a', 1, '1')
         .transition(1, 'b', 0, '0')
@@ -284,7 +286,7 @@ fn added_transitions_build_mm_with_outputs() {
     add_mealy_transition(&mut entry, 0, 1, 'a', '1').expect("a");
     add_mealy_transition(&mut entry, 1, 0, 'b', '0').expect("b");
 
-    let mut builder = MM::builder().set_initial(0);
+    let mut builder = MMl::builder().set_initial(0);
     for &s in entry.states.iter().map(|s| &s.id) {
         builder = builder.state(s);
     }
@@ -293,7 +295,7 @@ fn added_transitions_build_mm_with_outputs() {
     }
     let mm = builder
         .build()
-        .expect("переходы Мили должны собираться в MM");
+        .expect("переходы Мили должны собираться в MMl");
 
     assert_eq!(mm.step(0, 'a'), Some((1, '1')));
     assert_eq!(mm.step(1, 'b'), Some((0, '0')));
@@ -426,7 +428,7 @@ fn remove_transition_updates_derived_alphabet() {
 
 #[test]
 fn mm_run_produces_output_and_steps() {
-    let mm = MM::builder()
+    let mm = MMl::builder()
         .set_initial(0)
         .transition(0, 'a', 1, '1')
         .transition(1, 'b', 0, '0')
@@ -457,7 +459,7 @@ fn mm_run_produces_output_and_steps() {
 
 #[test]
 fn mm_run_stops_when_transition_missing() {
-    let mm = MM::builder()
+    let mm = MMl::builder()
         .set_initial(0)
         .transition(0, 'a', 1, '1')
         .build()
@@ -472,7 +474,7 @@ fn mm_run_stops_when_transition_missing() {
 
 #[test]
 fn mm_run_empty_input_emits_nothing() {
-    let mm = MM::builder().set_initial(0).build().unwrap();
+    let mm = MMl::builder().set_initial(0).build().unwrap();
 
     let (steps, output) = mm.run(&[]);
 

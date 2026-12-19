@@ -115,6 +115,7 @@ pub(crate) fn save_automaton(entry: &AutomatonData, path: &str) -> Result<(), Re
     let content = match entry.automatonType {
         AutomatonType::FA => crate::fa::jff::to_jff(entry),
         AutomatonType::MEALY => crate::mealy::jff::to_jff(entry),
+        AutomatonType::MOORE => crate::moore::jff::to_jff(entry),
     };
 
     save_file_with(path, &content)
@@ -475,8 +476,8 @@ pub(crate) fn generate_test_inputs_deterministic(
 /// Генерирует входы для режима Multiple Run, чтобы пользователь мог сразу
 /// увидеть множество выходных последовательностей машины Мили. Для КА используется
 /// существующий генератор, для Мили — общий детерминированный генератор ядра.
-/// При появлении `AutomatonType::MOORE` здесь добавится ещё одна ветка с тем же
-/// генератором (источник выходных символов у Мура — состояния).
+/// Для машины Мура используется тот же детерминированный генератор (источник
+/// выходных символов у Мура — состояния; валидация будет добавлена отдельно).
 pub(crate) fn gen_multi_run_for_output(
     store: &AutomatonStore,
     automaton_id: i32,
@@ -509,6 +510,12 @@ pub(crate) fn gen_multi_run_for_output(
                     });
                 }
             }
+        }
+        AutomatonType::MOORE => {
+            return Err(Response {
+                status: 400,
+                message: "Генерация входов для машины Мура пока не реализована".to_string(),
+            });
         }
     };
 

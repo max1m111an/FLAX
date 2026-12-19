@@ -17,6 +17,12 @@ fn mealy_commands_route_to_mealy() {
 }
 
 #[test]
+fn moore_commands_route_to_moore() {
+    assert_eq!(route("moore_create_new"), Route::Moore);
+    assert_eq!(route("moore_remove_automaton"), Route::Moore);
+}
+
+#[test]
 fn other_commands_route_to_core() {
     assert_eq!(route("load_file"), Route::Core);
     assert_eq!(route("save_file"), Route::Core);
@@ -29,4 +35,6 @@ fn partial_prefixes_are_not_mistaken_for_domains() {
     assert_eq!(route("faq"), Route::Core);
     assert_eq!(route("mealy"), Route::Core);
     assert_eq!(route("mealyish"), Route::Core);
+    assert_eq!(route("moore"), Route::Core);
+    assert_eq!(route("mooreish"), Route::Core);
 }

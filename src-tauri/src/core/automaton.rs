@@ -55,6 +55,7 @@ impl AutomatonStore {
                 y: 200.0,
                 isInitial: true,
                 isFinal: Some(false),
+                output: None,
             }],
             transitions: Vec::new(),
         };
