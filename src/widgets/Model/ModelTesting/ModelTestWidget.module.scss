@@ -259,10 +259,12 @@
 }
 
 .charCell {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
   line-height: 1.4;
   width: 100%;
-  word-break: break-all;
-  overflow-wrap: anywhere;
+  word-break: break-word;
   padding: 6px 12px 6px 8px;
 }
 

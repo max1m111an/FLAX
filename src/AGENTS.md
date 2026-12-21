@@ -55,6 +55,7 @@ npm run dev          # только Vite
 npm run tauri dev    # приложение целиком
 npm run build        # tsc + vite build
 npm run lint         # eslint src
+node --test src/api/commands.test.mjs  # проверка 24 команд с имитацией Tauri
 npm run lint:fix     # eslint с автоисправлением
 ```
 
@@ -72,9 +73,11 @@ src/
 ├── refact.md                # аудит и план рефакторинга
 ├── Main.tsx                 # точка входа: ThemeProvider + RouterProvider
 ├── vite-env.d.ts
-├── api/                     # тонкие обёртки над invoke (по одной на группу команд)
-│   ├── faAPI.ts             # faApi    → команды fa_*
-│   ├── MealyAPI.ts          # mealyApi → команды mealy_*
+├── api/
+│   ├── call.ts             # общий вызов Tauri
+│   ├── commands.ts         # ApiCommands, включая загрузку и сохранение
+│   ├── faCommands.ts       # FaCommands
+│   ├── mealyCommands.ts    # MealyCommands
 │   └── jffAPI.ts            # jffAPI   → load_file / save_file
 ├── services/                # бизнес-логика поверх api
 │   ├── IAutomatonService.ts # общий интерфейс сервиса автомата
@@ -110,6 +113,7 @@ src/
 ├── data/Models.ts           # каталог моделей для главного экрана
 ├── utils/
 │   ├── calculatePoints.ts   # геометрия рёбер, петли (buildSelfLoop)
+│   ├── testTokens.ts        # разбор тестового входа на цепочки и обратно
 │   └── tabFactory.ts        # buildTab
 ├── layouts/MainLayout.tsx   # провайдеры + TabsWidget + <Outlet/>
 ├── scenes/                  # страницы роутера
@@ -133,7 +137,7 @@ src/
 Компонент / виджет
    → хук (useStateActions, useTransitionAction, useTesting) или TabsContext
       → сервис (modelServiceRegistry.getService(type) → faService | mealyService; jffService)
-         → api (faApi | mealyApi | jffAPI) → invoke("<команда>", { camelCase-аргументы })
+         → api (call | jffAPI) → invoke("<команда>", { camelCase-аргументы })
             → Rust (src-tauri)
 ```
 
@@ -150,28 +154,28 @@ src/
 ## 6. Модули
 
 ### 6.1. `api/`
-Объекты `faApi`, `mealyApi`, `jffAPI`. Каждый метод вызывает одну команду, логирует
-ошибку в консоль и пробрасывает её дальше.
+Сервисы FA и Мили вызывают `call` напрямую. Файловые операции используют `jffAPI` поверх `call`.
 
 | Объект | Метод | Команда |
 |---|---|---|
-| `faApi` | `createAutomaton(name)` | `fa_create_new` |
+| `faService` | `createAutomaton(name)` | `fa_create_new` |
 | | `deleteAutomaton(automatonId)` | `fa_remove_automaton` |
 | | `addState(params)` | `fa_add_state` |
 | | `updateState(params)` | `fa_update_state` |
 | | `removeState(params)` | `fa_remove_state` |
 | | `addTransition(params)` | `fa_add_transition` |
-| | `updateTransit(params)` | `fa_update_transition` |
-| | `removeTransit(params)` | `fa_remove_transition` |
-| | `runStr(params)` | `fa_run_str` |
-| | `multiRunStr(params)` | `fa_multi_run_str` |
-| | `generateInputs(params)` | `fa_generate_inputs` |
-| `mealyApi` | `createAutomaton(name)` | `mealy_create_new` |
+| | `updateTransition(automatonId, transitionId, changes)` | `fa_update_transition` |
+| | `removeTransition(automatonId, transitionsId)` | `fa_remove_transition` |
+| | `runStr(automatonId, input)` | `fa_run_str` |
+| | `runMultipleStr(automatonId, inputs)` | `fa_multi_run_str` |
+| | `generateTestInputs(automatonId)` | `fa_generate_inputs` |
+| `mealyService` | `createAutomaton(name)` | `mealy_create_new` |
 | | `deleteAutomaton(automatonId)` | `mealy_remove_automaton` |
 | | `addState` / `updateState` / `removeState` | `mealy_add_state` / `mealy_update_state` / `mealy_remove_state` |
-| | `addTransition` / `updateTransitMealy` / `removeTransit` | `mealy_add_transition` / `mealy_update_transition` / `mealy_remove_transition` |
-| | `runStr(params)` | `mealy_run_str` |
-| | `multiRunStr(params)` | `mealy_multi_run` |
+| | `addTransition` / `updateTransition` / `removeTransition` | `mealy_add_transition` / `mealy_update_transition` / `mealy_remove_transition` |
+| | `runStr(automatonId, input)` | `mealy_run_str` |
+| | `runMultipleStr(automatonId, inputs)` | `mealy_multi_run` |
+| | `generateTestInputs(automatonId)` | `mealy_generate_inputs` |
 | `jffAPI` | `loadJFF({ path })` | `load_file` |
 | | `saveJFF({ automatonId, path })` | `save_file` |
 
@@ -180,17 +184,17 @@ src/
   `createAutomaton(name)`, `deleteAutomaton(id)`, `addState(automatonId, payload)`,
   `updateState(automatonId, stateId, payload)`, `removeState(automatonId, stateId)`,
   `addTransition(automatonId, from, to, symbolStr)`,
-  `updateTransition(automatonId, transitionId, changes)`, `removeTransition(automatonId, transitionId)`,
+  `updateTransition(automatonId, transitionId, changes)`, `removeTransition(automatonId, transitionsId)`,
   `runStr(automatonId, input)`, `runMultipleStr(automatonId, inputs)`, `generateTestInputs(automatonId)`.
-- **`faService`**. `addTransition` разбивает `symbolStr` по запятым; пустая строка
+- **`faService`**. `addTransition` разбивает `symbolStr` по пробелам: каждая метка —
+  цепочка произвольной длины (`a bc d` → переходы `a`, `bc`, `d`); пустая строка
   означает eps-переход `EPS`. `updateTransition` меняет символ через `fa_update_transition`.
   `addState` требует все поля payload.
-- **`mealyService`**. `addTransition` разбирает `symbolStr` на пары «вход/выход»:
-  фрагменты через пробел, внутри фрагмента разделители `→ - , ;` или два символа подряд
-  (`ab` = вход `a`, выход `b`); для каждой пары отдельный вызов команды. `updateTransition`
-  меняет вход и/или выход через `mealy_update_transition`. `runStr` преобразует
-  `MealyRunResult` в массив трасс
-  (одна трасса, `isFinal = true`).
+- **`mealyService`**. `addTransition` разбивает `symbolStr` по пробелам на токены и
+  группирует их парами `вход выход` (например, `123 4 abc d` → пары `123→4`, `abc→d`).
+  Вход и выход — цепочки произвольной длины; для каждой пары отдельный вызов команды.
+  `updateTransition` меняет вход и/или выход через `mealy_update_transition`. `runStr`
+  преобразует `MealyRunResult` в массив трасс (одна трасса, `isFinal = true`).
 - **`modelServiceRegistry.getService(type)`** возвращает сервис по `AutomatonType`
   (регистр не важен) и бросает ошибку, если тип не поддерживается. Новый тип
   регистрируется в объекте `services` и в `isSupportedType`.
@@ -221,8 +225,9 @@ src/
   пары, добавляет/удаляет их, для Мили обновляет выход через `updateTransition`; возвращает
   фактические переходы пары и список ошибок.
 - **`useTesting()`**: пошаговый прогон для `SoloTesting`. Возвращает `testLine`,
-  `setTestLine`, `isPlay`, `currentIndex`, `symbols`, `traces`, `currentTab`,
-  `handlePlay`, `handleStep`, `handleStepBack`, `handleFastForward`, `handleReset`.
+  `setTestLine`, `isPlay`, `currentIndex`, `stepCount` (максимум реальных шагов по
+  веткам), `traces`, `currentTab`, `handlePlay`, `handleStep`, `handleStepBack`,
+  `handleFastForward`, `handleReset`.
 
 ### 6.5. Экраны, виджеты, компоненты
 - Роуты (`ROUTES`): `/` → `MainScene`, `/settings` → `SettingsScene`,
@@ -241,12 +246,14 @@ src/
 ## 7. Типы и контракт с бэкендом
 
 ### 7.1. Ответы команд
-Успешные команды возвращают результат напрямую: DTO, массив или `void`, без обёртки
-`{ status, message }`. Ошибки бэкенд возвращает как `Err(Response)`, поэтому `invoke`
-отклоняется объектом:
-```ts
-type Response = { status: number; message: string };
-```
+Сервисы фронтенда работают с результатом напрямую: DTO, массив или `void`.
+`src/api/call.ts` возвращает DTO и массивы напрямую, а `null` для команд без данных
+преобразует в `undefined`. Только для старых ответов с обёрткой
+`{ status, message, ... }` проверяет статус и достаёт полезную нагрузку
+(`automaton`, `state`, `transition`, `traces`, `results`, `inputs`). Команды `load_file` и `save_file` проходят через тот же обработчик.
+При загрузке приходит `{ isAutomaton, data }`, при успешной записи — `null`.
+Ошибки Tauri преобразуются в `Error` с сообщением бэкенда.
+
 `status` описывает ошибку:
 - `400` — ошибка ввода или некорректный автомат;
 - `404` — автомат не найден (в командах прогона и генерации).
@@ -265,7 +272,7 @@ type Response = { status: number; message: string };
 | `FAAutomatonModel`, `MealyAutomatonModel`, `AutomatonModel` | конкретизации и их объединение |
 | `model` | карточка главного экрана: `title`, `type`, `icon`, `description` |
 
-`char` из Rust на фронтенде представлен строкой из одного символа.
+Метки переходов — строки произвольной длины; бэкенд читает их целиком за один шаг.
 
 Вся типовая специфика UI и редактирования переходов живёт в `TABLE_CONFIGS` по
 `automatonType` (`canvasConfig.tsx`), без проверок `if (type === "MEALY")` в компонентах:
@@ -273,14 +280,23 @@ type Response = { status: number; message: string };
 `serializeTransitionsForEditor` / `parseTransitionsForEditor`, ключи сравнения
 (`entryKey`, `transitionKey`), `getUpdateChanges` и `serializeEntryForAdd`.
 `EditTransitionsModal<T>` и `useTransitionAction` работают через этот конфиг.
-FA вводится через пробелы или переносы строк (eps — `$`), Мили — по строке
-`вход пробел выход` без `/`.
+FA вводится через пробелы или переносы строк (`a bc d` → три метки, eps — `$`),
+Мили — парами токенов через пробел `вход выход` (`123 4 abc d` → две пары).
 
 
 ### 7.3. Тестирование (`types/Testing.ts`)
 `RunStepFA { from, symbol, to }`, `RunStepMealy { from, symbol, to, output }`,
 `Trace<T> { steps: T[], isFinal }`, `LineTestFA { line, isFinal, correctSymbols }`,
 `LineTestMealy { line, output, isComplete }`, объединения `RunStep`, `LineTest`.
+
+Входная строка теста задаётся цепочками через пробелы (`ab cd`). Перед вызовом
+`runStr` / `runMultipleStr` пробелы убираются (`compactTestInput` в `utils/testTokens.ts`),
+так как бэкенд читает вход как непрерывную последовательность символов. Каждая карточка
+пошагового прогона ( `TraceCard` ) строит квадратики из меток шагов своей трассы, поэтому
+ветки с разной разбивкой (`123` или `1 2 3`) показываются так, как пришли с бэкенда.
+Переключение шагов идёт до максимального числа реальных шагов среди веток. В таблице
+пакетного прогона строка разбивается на цепочки `splitTestInput`, а `correctSymbols`
+(число символов) пересчитывается в число поглощённых цепочек через `countConsumedTokens`.
 
 ### 7.4. Payload-ы и вкладки
 - `types/Payloads.ts`: `AutomatonType = "FA" | "MEALY"`;
@@ -295,6 +311,8 @@ FA вводится через пробелы или переносы строк
   У вкладки настроек строковый идентификатор `"settings"`. Вкладка автомата создаётся через `utils/tabFactory.buildTab`.
 
 ### 7.5. Запросы (`types/api/*.ts`)
+- Для удаления переходов FA и Мили передаётся массив `transitionsId` одним вызовом,
+  даже при удалении одного перехода. Пустой массив пропускается.
 Аргументы `invoke` передаются в **camelCase**: Tauri сам сопоставляет их с
 snake_case-параметрами Rust (`automatonId` → `automaton_id`, `newSymbol` → `new_symbol`).
 Имена типов: `<Действие><Сущность><FA|Mealy|JFF>Request/Response`, например
@@ -312,14 +330,9 @@ snake_case-параметрами Rust (`automatonId` → `automaton_id`, `newSy
   логируются в `api/`.
 - После изменений нужно прогнать `npm run lint` и `npm run build` (проверка типов).
 
-**Известные несоответствия (на момент написания):**
-- `mealyService` объявлен с `// @ts-expect-error`: в нём нет `generateTestInputs`
-  (на бэкенде нет такой команды для Мили).
-- `updateTransitMealyRequest` содержит `newFrom` и `newTo`, но `mealy_update_transition`
-  на бэкенде их не принимает: меняются только `input` и `output`.
-- Тексты логов в `jffAPI.ts` (`fa_load`, `fa_save`) и в `mealyApi.addState`
-  (`fa_add_state`) не совпадают с именами вызываемых команд.
-- `faService.addState` на любое отсутствующее поле бросает одну и ту же ошибку «Ожидался FA».
+Удаление состояния автоматически удаляет связанные переходы на бэкенде.
+Мили требует полные пары входа и выхода. При сбое в группе сервис пытается
+отменить добавление переходов, созданных этим вызовом.
 
 ## 9. Правила для ИИ-агентов
 

@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { ROUTES } from "@/configs/RoutesConst.ts";
 import { save } from "@tauri-apps/plugin-dialog";
 import { basename } from "@tauri-apps/api/path";
+import { useSnackbar } from "@/context/SnackbarContext.tsx";
 import { useRecentFiles } from "@/context/RecentFilesContext.tsx";
 import { ConfirmCloseModal } from "@/components/ConfirmCloseModal/ConfirmCloseModal.tsx";
 import { Model } from "@/types/Automaton.ts";
@@ -11,7 +12,7 @@ import { modelServiceRegistry } from "@/services/ModelServiceRegistry.ts";
 import { buildTab } from "@/utils/tabFactory.ts";
 import { models } from "@/data/Models.ts";
 import { jffService } from "@/services/jffService.ts";
-import { isDirty, markDirty } from "@/services/dirtyState.ts";
+import { isDirty } from "@/services/dirtyState.ts";
 
 
 interface TabsContextProps {
@@ -20,7 +21,7 @@ interface TabsContextProps {
     openSettingsTab: (icon: SettingsTab["icon"]) => void;
     removeTab: (tab: NavigationTab) => void;
     updateTab: (updatedTab: AppTab) => void;
-    loadTab: (path: string) => void;
+    loadTab: (path: string) => Promise<void>;
     saveTab: (currentTab: AppTab, isSaveAs?: boolean) => Promise<boolean>;
 }
 
@@ -31,6 +32,7 @@ export const TabsProvider = ({ children }: { children: ReactNode }) => {
     const [ pendingCloseTab, setPendingCloseTab ] = useState<AppTab | null>(null);
     const navigate = useNavigate();
     const location = useLocation();
+    const { showSnackbar } = useSnackbar();
     const { addFile } = useRecentFiles();
 
     const addTab = async (model: Model): Promise<AppTab | void> => {
@@ -48,7 +50,7 @@ export const TabsProvider = ({ children }: { children: ReactNode }) => {
             return newTab;
 
         } catch (error) {
-            console.error("Ошибка при создании автомата:", error);
+            showSnackbar("error", `Ошибка при создании автомата: ${error instanceof Error ? error.message : String(error)}`);
         }
     };
 
@@ -59,21 +61,23 @@ export const TabsProvider = ({ children }: { children: ReactNode }) => {
     };
 
     const loadTab = async (path: string) => {
-        const response = await jffService.loadJff({ path });
-        const currentModel = models.find((model) => model.type === response.data.automatonType);
+        try {
+            const { data, isAutomaton } = await jffService.loadJff({ path });
+            if (!data) throw new Error("Бэкенд не вернул данные автомата");
+            if (isAutomaton === false) {
+                await modelServiceRegistry.getService(data.automatonType).deleteAutomaton(data.id);
+                throw new Error("Файл не содержит автомат");
+            }
+            const model = models.find((item) => item.type === data.automatonType);
+            if (!model) throw new Error("Неподдерживаемый тип автомата");
 
-        if (!response.data) {
-            throw new Error("Ошибка загрузки: бэкенд не вернул данные автомата");
+            const newTab = buildTab(data, model.icon, model.type, true, path);
+            setTabs((prev) => [ ...prev, newTab ]);
+            navigate(`/models/${newTab.id}`);
+            addFile(path, model.type);
+        } catch (error) {
+            showSnackbar("error", `Ошибка открытия файла: ${error instanceof Error ? error.message : String(error)}`);
         }
-        if (!currentModel) {
-            throw new Error("Ошибка загрузки: бэкенд не вернул данные автомата");
-        }
-        const newTab = buildTab(response.data, currentModel?.icon, currentModel.type, true, path);
-        navigate(`/models/${newTab.id}`);
-
-        addFile(path, currentModel.type);
-        setTabs((prev) => [ ...prev, newTab ]);
-
     };
 
     const updateTab = (updatedTab: AppTab) => {
@@ -99,20 +103,16 @@ export const TabsProvider = ({ children }: { children: ReactNode }) => {
                 path: filePath,
             });
 
-            updateTab({
-                ...currentTab,
-                title: nameWithoutExt,
-                isSaved: true,
-                savedPath: filePath,
-            });
+            setTabs((prev) => prev.map((tab) => tab.id === currentTab.id
+                ? { ...tab, title: nameWithoutExt, isSaved: true, savedPath: filePath }
+                : tab));
 
             addFile(filePath, currentTab.type);
-            markDirty(currentTab.id, false);
 
             return true;
 
         } catch (error) {
-            console.error("Ошибка при сохранении файла:", error);
+            showSnackbar("error", `Ошибка при сохранении файла: ${error instanceof Error ? error.message : String(error)}`);
             return false;
         }
     };
@@ -125,9 +125,12 @@ export const TabsProvider = ({ children }: { children: ReactNode }) => {
 
         const service = modelServiceRegistry.getService(self_tab.type);
 
-        await service.deleteAutomaton(self_tab.id);
-
-        removeTabFromState(self_tab);
+        try {
+            await service.deleteAutomaton(self_tab.id);
+            removeTabFromState(self_tab);
+        } catch (error) {
+            showSnackbar("error", `Ошибка закрытия автомата: ${error instanceof Error ? error.message : String(error)}`);
+        }
     };
 
     const removeTabFromState = (self_tab: NavigationTab) => {

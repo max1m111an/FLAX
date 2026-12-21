@@ -101,8 +101,8 @@ src-tauri/
 Не зависит от конкретного типа автомата (кроме диспетчеров `parse_jff` и `save_automaton`).
 
 - **`core::types`** — контракт данных с фронтендом (serde DTO), трейты `Automaton` /
-  `NondeterministicAutomaton`, реестр `AutomatonStore`, константа `EPSILON = '$'`,
-  функция `alphabet_from_transitions`.
+  `NondeterministicAutomaton`, реестр `AutomatonStore`, константа `EPSILON: &str = "$"`,
+  функции `check_label`, `match_label` и `alphabet_from_transitions`.
 - **`core::api`**:
   - `MAX_ID = 10_000_000`; `generate_id(used: &HashSet<i32>) -> i32` — случайный уникальный id в `1..=MAX_ID`;
   - команды `load_file`, `save_file`; `handler` регистрирует их в диспетчере `api`;
@@ -111,7 +111,7 @@ src-tauri/
   - `save_file_with(path, content)` — запись файла и формирование `StatusResult`;
   - `multi_run_automaton(data, inputs, build, run_line)` — общий драйвер пакетного прогона: строит автомат один раз, прогоняет все строки с сохранением порядка.
 - **`core::jff`** — общая логика JFLAP XML:
-  - утилиты: `escape`, `fmt_coord`, `element_text`, `parse_attr_i32`, `one_char`;
+  - утилиты: `escape`, `fmt_coord`, `element_text`, `parse_attr_i32`;
   - каркас документа: `document_header(kind)`, `document_footer()`, `write_transitions_header`;
   - состояния: `write_states`, `parse_states`;
   - переходы: `write_transition`, `write_transition_with_output`, `parse_transition_endpoints`, `transition_read`, `transition_output`, `parse_transitions(automaton, read)`;
@@ -121,16 +121,18 @@ src-tauri/
 
 ### 5.3. `fa` — конечные автоматы (ДКА/НКА, eps-переходы)
 - **`fa::types`** — `FA`, `FABuilder` (см. раздел 6), константа `MAX_THREADS = 1_000_000`
-  (ограничение числа параллельных «потоков» при моделировании НКА).
+  (ограничение числа параллельных «потоков» при моделировании НКА). Каждый поток
+  хранит историю, состояние и позицию во входе.
   Ключевые методы `FA`: `new`, `builder`, `get_transitions`, `reachable_states`, `is_empty`,
-  `is_deterministic`, `run(input) -> Option<Vec<RunStep>>` (поиск допускающего пути),
+  `is_deterministic` (без eps, повторов и префиксных меток из одного состояния), `run(input) -> Option<Vec<RunStep>>` (поиск допускающего пути),
   `run_partial(input) -> (Vec<Trace>, bool)` (параллельное моделирование в стиле JFLAP
-  с записью eps-шагов `$`), `generate_test_inputs(cap, depth) -> Vec<String>`.
+  с целыми метками и записью eps-шагов `$`), `generate_test_inputs(cap, depth) -> Vec<String>`.
   Реализует трейты `Automaton` и `NondeterministicAutomaton`.
 - **`fa::api`** — Tauri-команды `fa_*` (раздел 7.2) и хелперы:
   `handler` регистрирует команды домена в диспетчере, `data_to_fa(states, transitions) -> Result<FA, String>`
-  (DTO → `FA`, переходы с несуществующими состояниями игнорируются),
-  `test_line(fa, input) -> (bool, usize)`, `multi_run_fa(entry, inputs) -> MultiRunResult`,
+  (DTO → `FA`, переходы с несуществующими состояниями игнорируются, `isFinal = None`
+  означает `false`), `test_line(fa, input)` возвращает принятие и число прочитанных
+  символов Unicode, `multi_run_fa(entry, inputs) -> Result<Vec<LineTest>, Response>`,
   `run_fa_line(entry, input) -> Result<Vec<Trace>, Response>`.
   CRUD над `AutomatonData` вынесен в чистые `pub(crate)`-хелперы без `State` и используется
   обоими доменами: `apply_to_entry(store, id, f)` (404 при отсутствии автомата, 400 при
@@ -138,23 +140,27 @@ src-tauri/
   `remove_state`, `add_transitions`, `update_transition`, `remove_transitions(entry, ids)`.
   Все Tauri-команды редактирования — тонкие обёртки над этими хелперами.
 - **`fa::jff`** — `to_jff(data) -> String`, `parse_automaton(root) -> Result<JffAutomaton, String>`
-  (пустой/отсутствующий `<read>` = eps `$`), `is_deterministic(states, transitions) -> bool`.
+  (непустой `<read>` — целая метка, пустой/отсутствующий — eps `$`), `is_deterministic(states, transitions) -> bool`.
 
 ### 5.4. `mealy` — машины Мили
 Детерминированный преобразователь: выход привязан к переходу; нет финальных состояний
 и eps-переходов; для каждой пары `(state, input)` — не более одного перехода.
+При нескольких совпадениях входа выбирается самая длинная метка.
 - **`mealy::types`** — `MM`, `MealyTransition`, `MealyBuilder` (раздел 6).
   Методы `MM`: `new`, `builder`, `states`, `input_alphabet`, `output_alphabet`,
-  `initial_state`, `transitions`, `step(from, input) -> Option<(i32, char)>`,
-  `run(input) -> (Vec<MealyRunStep>, String)` (останавливается на первом отсутствующем переходе).
+  `initial_state`, `transitions`, `step(from, input: &str) -> Option<(i32, String)>`
+  (точный поиск по целой метке), `step_at` (поиск самой длинной метки с позиции),
+  `run(input) -> (Vec<MealyRunStep>, String)` (читает и выдаёт метки целиком,
+  останавливается при отсутствии подходящего перехода).
 - **`mealy::api`** — Tauri-команды `mealy_*` (раздел 7.3) и чистые (тестируемые без Tauri) хелперы:
   `handler` регистрирует команды домена в диспетчере, `create_new_mealy` (переиспользует
   `create_new_fa`), `add_mealy_transition`, `update_mealy_transition`, `data_to_mm`,
-  `run_mealy`, `multi_run_mealy`. Своя валидация переходов (запрет `$`, уникальность
+  `run_mealy`, `multi_run_mealy`. Полнота пакетного прогона зависит от суммы длин
+  прочитанных меток Unicode. Своя валидация переходов (непустые метки, запрет `$`, уникальность
   `(from, input)`) остаётся здесь; удаление переходов выполняется общим
   `fa::api::remove_transitions`. Команды над состояниями через `fa::api::apply_to_entry`
   вызывают `fa::api::{add_state, update_state, remove_state}`, передавая `is_final = None`.
-- **`mealy::jff`** — `to_jff` (`<type>mealy</type>`, вход в `<read>`, выход в `<transout>`,
+- **`mealy::jff`** — `to_jff` (`<type>mealy</type>`, целый вход в `<read>`, целый выход в `<transout>`,
   `<final/>` не пишется), `parse_automaton`.
 
 ### 5.5. `api` — маршрутизация IPC-команд
@@ -179,18 +185,18 @@ src-tauri/
 | Структура | Поля |
 |---|---|
 | `StateData` | `id: i32`, `label: String`, `x: f32`, `y: f32`, `isInitial: bool`, `isFinal: Option<bool>` (не сериализуется при `None`; у Мили всегда `None`) |
-| `TransitionData` | `id: i32`, `from: i32`, `to: i32`, `symbol: char` (`'$'` = eps), `output: Option<char>` (только у Мили) |
+| `TransitionData` | `id: i32`, `from: i32`, `to: i32`, `symbol: String` (`"$"` = eps), `output: Option<String>` (только у Мили) |
 | `AutomatonType` (enum) | `FA` (default), `MEALY` |
 | `AutomatonData` | `id: i32`, `name: String`, `automatonType: AutomatonType`, `states: Vec<StateData>`, `transitions: Vec<TransitionData>`; метод `get_alphabet()` |
-| `RunStep` | `from`, `symbol`, `to` |
+| `RunStep` | `from`, `symbol: String`, `to` |
 | `Trace` | `steps: Vec<RunStep>`, `isFinal: bool` |
-| `MealyRunStep` | `from`, `symbol`, `to`, `output: char` |
+| `MealyRunStep` | `from`, `symbol: String`, `to`, `output: String` |
 | `LineTest` | `line: String`, `isFinal: bool`, `correctSymbols: usize` |
 | `MealyLineTest` | `line: String`, `output: String`, `isComplete: bool` |
 | `LoadedFile` (внутр., не serde) | `isAutomaton: bool`, `data: AutomatonData` |
 
 Алфавит **не хранится** отдельно: он всегда выводится из переходов
-(`alphabet_from_transitions` — уникальные не-eps символы в порядке появления).
+(`alphabet_from_transitions` — уникальные целые не-eps метки в порядке появления).
 
 ### 6.2. Ответы команд
 Во всех ответах `status` — HTTP-код (`tauri::http::StatusCode`, сериализуется числом
@@ -229,8 +235,8 @@ src-tauri/
 через `generate_id` (уникальны в пределах автомата).
 
 ### 6.4. Модели вычислений
-- `FA { states: HashSet<i32>, alphabet: HashSet<char>, transitions: HashMap<(i32, char), HashSet<i32>>, initial_state: i32, final_states: HashSet<i32> }` — поля приватные, создание через `FABuilder` (`state(s)`, `symbol(s)`, `transition`, `epsilon`, `set_initial`, `set_final`, `final_states`, `build() -> Result<FA, String>`).
-- `MM { states, input_alphabet, output_alphabet, transitions: HashMap<(i32, char), (i32, char)>, initial_state }` — поля приватные, создание через `MealyBuilder` (`state(s)`, `input(s)`, `output(s)`, `set_initial`, `transition(from, input, to, output)`, `build()`).
+- `FA { states: HashSet<i32>, alphabet: HashSet<String>, transitions: HashMap<(i32, String), HashSet<i32>>, initial_state: i32, final_states: HashSet<i32> }` — поля приватные, создание через `FABuilder` (`state(s)`, `symbol(s)`, `transition`, `epsilon`, `set_initial`, `set_final`, `final_states`, `build() -> Result<FA, String>`).
+- `MM { states, input_alphabet, output_alphabet, transitions: HashMap<(i32, String), (i32, String)>, initial_state }` — поля приватные, создание через `MealyBuilder` (`state(s)`, `input(s)`, `output(s)`, `set_initial`, `transition(from, input, to, output)`, `build()`).
 - `MealyTransition { from, input, to, output }`.
 - Трейты `Automaton` (`accepts`, `states`, `initial_state`, `final_states`, `alphabet`, `is_accepting`) и `NondeterministicAutomaton` (`next_states`, `epsilon_closure`).
 
@@ -258,11 +264,11 @@ snake_case-аргументы Rust в **camelCase на стороне JS** (`aut
 | `fa_add_state` | `automaton_id`, `label?`, `x?`, `y?`, `is_initial?`, `is_final?` | `StateResult` | Добавляет состояние (метка по умолчанию `q<id>`) |
 | `fa_update_state` | `automaton_id`, `state_id`, `label?`, `x?`, `y?`, `is_initial?`, `is_final?` | `StateResult` | Частичное обновление |
 | `fa_remove_state` | `automaton_id`, `state_id` | `StatusResult` | Удаляет состояние и все связанные переходы |
-| `fa_add_transition` | `automaton_id`, `from`, `to`, `symbols: Vec<char>` | `TransitionResult` | По переходу на каждый символ; отклоняются только точные дубли `(from, to, symbol)`; `$` допустим |
-| `fa_update_transition` | `automaton_id`, `transition_id`, `new_from?`, `new_to?`, `new_symbol?` | `TransitionResult` | Частичное обновление |
+| `fa_add_transition` | `automaton_id`, `from`, `to`, `symbols: Vec<String>` | Список созданных переходов | По переходу на целую метку. Пустая метка, неизвестное состояние и точный дубликат `(from, to, symbol)` отклоняют пакет. `$` допустим |
+| `fa_update_transition` | `automaton_id`, `transition_id`, `new_from?`, `new_to?`, `new_symbol: Option<String>` | Список с обновлённым переходом | Частичное обновление, пустая метка отклоняется |
 | `fa_remove_transition` | `automaton_id`, `transitions_id: Vec<i32>` | `StatusResult` | Удаление переходов по списку id; неизвестный id — `400` |
-| `fa_run_str` | `automaton_id`, `input: String` | `RunResult` | Пошаговое моделирование (`run_partial`); трассы с `isFinal` первыми; 200/401/402 |
-| `fa_multi_run_str` | `automaton_id`, `inputs: Vec<String>` | `MultiRunResult` | Пакетный прогон без трасс |
+| `fa_run_str` | `automaton_id`, `input: String` | Список трасс | Шаг читает целую метку. Трассы с `isFinal` идут первыми |
+| `fa_multi_run_str` | `automaton_id`, `inputs: Vec<String>` | Список `LineTest` | Для каждой строки вернуть принятие и количество прочитанных символов Unicode |
 | `fa_generate_inputs` | `automaton_id` | `GenerateInputsResult` | Тестовые цепочки (`generate_test_inputs(50, 15)`) |
 | `fa_remove_automaton` | `automaton_id` | `StatusResult` | Удаление автомата из store |
 
@@ -273,23 +279,23 @@ snake_case-аргументы Rust в **camelCase на стороне JS** (`aut
 | `mealy_add_state` | как `fa_add_state` | `StateResult` | Делегирует в `fa_add_state`, `is_final` игнорируется |
 | `mealy_update_state` | как `fa_update_state` | `StateResult` | Делегирует в `fa_update_state`, `is_final` игнорируется |
 | `mealy_remove_state` | `automaton_id`, `state_id` | `StatusResult` | Делегирует в `fa_remove_state` |
-| `mealy_add_transition` | `automaton_id`, `from`, `to`, `input: char`, `output: char` | `TransitionResult` | Запрещены eps и дубли `(from, input)` |
-| `mealy_update_transition` | `automaton_id`, `transition_id`, `input?`, `output?` | `TransitionResult` | `from`/`to` не меняются; сохраняется детерминизм |
+| `mealy_add_transition` | `automaton_id`, `from`, `to`, `input: String`, `output: String` | Список с созданным переходом | Вход и выход — полные метки. Запрещены пустые метки, `$` и дубли `(from, input)` |
+| `mealy_update_transition` | `automaton_id`, `transition_id`, `input: Option<String>`, `output: Option<String>` | Список с обновлённым переходом | Меняются только переданные метки, правила валидации сохраняются |
 | `mealy_remove_transition` | `automaton_id`, `transitions_id: Vec<i32>` | `StatusResult` | Удаление переходов по списку id; неизвестный id — `400` |
-| `mealy_run_str` | `automaton_id`, `input: String` | `MealyRunResult` | Прогон с выходной строкой; 200/401/402 |
-| `mealy_multi_run` | `automaton_id`, `inputs: Vec<String>` | `MealyMultiRunResult` | Пакетный прогон; частичность — через `isComplete`, статус 200/400 |
-| `mealy_generate_inputs` | `automaton_id` | `GenerateInputsResult` | Тестовые входы для Multiple Run (`generate_test_inputs_deterministic(50, 15)`), включая `$` и символы вне алфавита |
+| `mealy_run_str` | `automaton_id`, `input: String` | `MealyRunResult` | Прогон с целыми метками и накопленной выходной строкой |
+| `mealy_multi_run` | `automaton_id`, `inputs: Vec<String>` | Список `MealyLineTest` | Для каждой строки вернуть выход и `isComplete` |
+| `mealy_generate_inputs` | `automaton_id` | `GenerateInputsResult` | Тестовые входы для Multiple Run (`generate_test_inputs_deterministic(50, 15)`), включая `$` и входы вне алфавита |
 | `mealy_remove_automaton` | `automaton_id` | `StatusResult` | Удаление автомата |
 
 ## 8. Формат JFLAP (`.jff`)
 - Корень `<structure>`, тип в `<type>` (`fa`, `mealy`); далее `<automaton>` с `<state id name>`
   (`<x>`, `<y>`, `<initial/>`, `<final/>`) и `<transition>` (`<from>`, `<to>`, `<read>`, для Мили `<transout>`).
-- FA: пустой/отсутствующий `<read>` ⇔ eps (`$`).
-- Mealy: `<final/>` не пишется.
+- FA: пустой/отсутствующий `<read>` ⇔ eps (`$`). Непустой текст читается одной меткой.
+- Мили: `<read>` и `<transout>` обязательны и содержат целые метки. `<final/>` не пишется.
 - Для новых типов: добавить ветку в `core::jff::parse_jff` и в `core::api::save_automaton`, создать модуль `<type>/jff`.
 
 ## 9. Соглашения и инварианты
-- `EPSILON = '$'` — никогда не входит во входной алфавит; у Мили запрещён.
+- `EPSILON = "$"` — никогда не входит во входной алфавит. Переход FA по `$` сохраняет позицию; машина Мили таких переходов не исполняет.
 - Сообщения пользователю (`message`) — на русском; комментарии — на русском в шапке функции (см. раздел 10, п. 6).
 - Команды не паникуют на пользовательском вводе: ошибки возвращаются через `status`/`message`.
 - Валидация выполняется до мутации данных.

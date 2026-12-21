@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 
 use crate::core::automaton::{Automaton, NondeterministicAutomaton};
-use crate::core::types::{RunStep, Trace};
+use crate::core::types::{RunStep, Trace, match_label};
 
 pub use crate::core::types::EPSILON;
 
@@ -10,12 +10,17 @@ pub use crate::core::types::EPSILON;
 /// ограничивает экспоненциальный рост в худшем случае.
 const MAX_THREADS: usize = 1_000_000;
 
+/// Один поток чтения: история шагов, текущее состояние и позиция во входе.
+/// Позиция хранится отдельно, потому что метка перехода может читать несколько
+/// символов сразу, и разные ветви могут оказаться на разных позициях.
+type Thread = (Vec<RunStep>, i32, usize);
+
 #[allow(dead_code)]
 #[derive(Debug, Clone)]
 pub struct FA {
     states: HashSet<i32>,
-    alphabet: HashSet<char>,
-    transitions: HashMap<(i32, char), HashSet<i32>>,
+    alphabet: HashSet<String>,
+    transitions: HashMap<(i32, String), HashSet<i32>>,
     initial_state: i32,
     final_states: HashSet<i32>,
 }
@@ -24,8 +29,8 @@ pub struct FA {
 impl FA {
     pub fn new(
         states: HashSet<i32>,
-        alphabet: HashSet<char>,
-        transitions: HashMap<(i32, char), HashSet<i32>>,
+        alphabet: HashSet<String>,
+        transitions: HashMap<(i32, String), HashSet<i32>>,
         initial_state: i32,
         final_states: HashSet<i32>,
     ) -> Result<Self, String> {
@@ -50,7 +55,7 @@ impl FA {
                     from
                 ));
             }
-            if *symbol != EPSILON && !alphabet.contains(symbol) {
+            if symbol.as_str() != EPSILON && !alphabet.contains(symbol) {
                 return Err(format!("Символ '{}' не принадлежит алфавиту", symbol));
             }
             for to in to_states {
@@ -75,8 +80,41 @@ impl FA {
         FABuilder::new()
     }
 
-    pub fn get_transitions(&self) -> &HashMap<(i32, char), HashSet<i32>> {
+    pub fn get_transitions(&self) -> &HashMap<(i32, String), HashSet<i32>> {
         &self.transitions
+    }
+
+    /// Непустые метки переходов из `state`, целиком совпадающие с фрагментом
+    /// входа начиная с `pos`. eps-переходы не включаются: они разворачиваются
+    /// отдельно. При нескольких совпадениях сначала идут более длинные метки,
+    /// что делает выбор предпочтительного пути предсказуемым.
+    fn matching_transitions(
+        &self,
+        state: i32,
+        input: &[String],
+        pos: usize,
+    ) -> Vec<(&String, &HashSet<i32>)> {
+        let mut found: Vec<(&String, &HashSet<i32>)> = self
+            .transitions
+            .iter()
+            .filter_map(|((from, label), targets)| {
+                if *from == state
+                    && label.as_str() != EPSILON
+                    && match_label(input, pos, label).is_some()
+                {
+                    Some((label, targets))
+                } else {
+                    None
+                }
+            })
+            .collect();
+        found.sort_by(|(a, _), (b, _)| {
+            b.chars()
+                .count()
+                .cmp(&a.chars().count())
+                .then_with(|| a.cmp(b))
+        });
+        found
     }
 
     pub fn reachable_states(&self) -> HashSet<i32> {
@@ -90,8 +128,8 @@ impl FA {
             for symbol in self
                 .alphabet
                 .iter()
-                .copied()
-                .chain(std::iter::once(EPSILON))
+                .cloned()
+                .chain(std::iter::once(EPSILON.to_string()))
             {
                 if let Some(next_states) = self.transitions.get(&(current, symbol)) {
                     for next in next_states {
@@ -113,23 +151,31 @@ impl FA {
         !reachable.iter().any(|s| self.final_states.contains(s))
     }
 
-    /// `true`, если автомат детерминирован: нет eps-переходов и не более одного
-    /// целевого состояния на пару `(state, symbol)`. Детерминизм — свойство
-    /// конечного автомата (проверка/семантика), а не отдельный тип: одна и та же
-    /// структура может прогоняться любым способом.
+    /// `true`, если автомат детерминирован: нет eps-переходов, на каждую метку
+    /// из состояния ведёт не более одного перехода и никакие две метки одного
+    /// состояния не являются префиксами друг друга (иначе один и тот же вход
+    /// совпал бы с несколькими переходами). Детерминизм — свойство конечного
+    /// автомата (проверка/семантика), а не отдельный тип: одна и та же структура
+    /// может прогоняться любым способом.
     pub fn is_deterministic(&self) -> bool {
-        !self.alphabet.contains(&EPSILON)
-            && self
-                .transitions
-                .iter()
-                .all(|((_, symbol), targets)| *symbol != EPSILON && targets.len() == 1)
+        !self.alphabet.iter().any(|label| label == EPSILON)
+            && self.transitions.iter().all(|((from, label), targets)| {
+                label.as_str() != EPSILON
+                    && targets.len() == 1
+                    && !self.transitions.keys().any(|(other_from, other)| {
+                        other_from == from
+                            && other != label
+                            && (other.starts_with(label.as_str())
+                                || label.starts_with(other.as_str()))
+                    })
+            })
     }
 
-    pub fn run(&self, input: &[char]) -> Option<Vec<RunStep>> {
-        if input.iter().any(|s| !self.alphabet.contains(s)) {
-            return None;
-        }
-
+    /// Ищет допускающий путь: метка перехода читается целиком, поэтому один
+    /// шаг может поглотить несколько символов входа. eps-переходы разворачиваются
+    /// до и после каждого прочитанного фрагмента. Возвращает историю шагов
+    /// первого найденного допускающего пути или `None`.
+    pub fn run(&self, input: &[String]) -> Option<Vec<RunStep>> {
         let mut steps: Vec<RunStep> = Vec::new();
         let mut visited: HashSet<(i32, usize)> = HashSet::new();
 
@@ -137,7 +183,7 @@ impl FA {
             fa: &FA,
             state: i32,
             pos: usize,
-            input: &[char],
+            input: &[String],
             steps: &mut Vec<RunStep>,
             visited: &mut HashSet<(i32, usize)>,
         ) -> bool {
@@ -145,31 +191,15 @@ impl FA {
                 return false;
             }
 
-            if pos == input.len() {
-                if fa.final_states.contains(&state) {
-                    return true;
-                }
-                if let Some(next_states) = fa.transitions.get(&(state, EPSILON)) {
-                    for &next in next_states {
-                        steps.push(RunStep {
-                            from: state,
-                            symbol: EPSILON,
-                            to: next,
-                        });
-                        if explore(fa, next, pos, input, steps, visited) {
-                            return true;
-                        }
-                        steps.pop();
-                    }
-                }
-                return false;
+            if pos == input.len() && fa.final_states.contains(&state) {
+                return true;
             }
 
-            if let Some(next_states) = fa.transitions.get(&(state, EPSILON)) {
+            if let Some(next_states) = fa.transitions.get(&(state, EPSILON.to_string())) {
                 for &next in next_states {
                     steps.push(RunStep {
                         from: state,
-                        symbol: EPSILON,
+                        symbol: EPSILON.to_string(),
                         to: next,
                     });
                     if explore(fa, next, pos, input, steps, visited) {
@@ -179,15 +209,15 @@ impl FA {
                 }
             }
 
-            let symbol = input[pos];
-            if let Some(next_states) = fa.transitions.get(&(state, symbol)) {
-                for &next in next_states {
+            for (label, targets) in fa.matching_transitions(state, input, pos) {
+                let next_pos = pos + label.chars().count();
+                for &next in targets {
                     steps.push(RunStep {
                         from: state,
-                        symbol: symbol,
+                        symbol: label.clone(),
                         to: next,
                     });
-                    if explore(fa, next, pos + 1, input, steps, visited) {
+                    if explore(fa, next, next_pos, input, steps, visited) {
                         return true;
                     }
                     steps.pop();
@@ -210,17 +240,18 @@ impl FA {
     /// только в ту ветвь, которая реально его прошла. Защита от eps-циклов —
     /// `visited` в рамках одного разворачивания; общее число вариантов ограничено
     /// `limit`.
-    fn expand_epsilon_threads(
-        &self,
-        thread: &(Vec<RunStep>, i32),
-        limit: usize,
-    ) -> Vec<(Vec<RunStep>, i32)> {
-        let mut variants: Vec<(Vec<RunStep>, i32)> = vec![thread.clone()];
-        let mut queue: VecDeque<(Vec<RunStep>, i32, HashSet<i32>)> = VecDeque::new();
-        queue.push_back((thread.0.clone(), thread.1, HashSet::from([thread.1])));
+    fn expand_epsilon_threads(&self, thread: &Thread, limit: usize) -> Vec<Thread> {
+        let mut variants: Vec<Thread> = vec![thread.clone()];
+        let mut queue: VecDeque<(Vec<RunStep>, i32, usize, HashSet<i32>)> = VecDeque::new();
+        queue.push_back((
+            thread.0.clone(),
+            thread.1,
+            thread.2,
+            HashSet::from([thread.1]),
+        ));
 
-        while let Some((history, state, visited)) = queue.pop_front() {
-            let Some(targets) = self.transitions.get(&(state, EPSILON)) else {
+        while let Some((history, state, pos, visited)) = queue.pop_front() {
+            let Some(targets) = self.transitions.get(&(state, EPSILON.to_string())) else {
                 continue;
             };
             for &to in targets {
@@ -233,21 +264,21 @@ impl FA {
                 let mut next_history = history.clone();
                 next_history.push(RunStep {
                     from: state,
-                    symbol: EPSILON,
+                    symbol: EPSILON.to_string(),
                     to,
                 });
-                variants.push((next_history.clone(), to));
+                variants.push((next_history.clone(), to, pos));
                 let mut next_visited = visited.clone();
                 next_visited.insert(to);
-                queue.push_back((next_history, to, next_visited));
+                queue.push_back((next_history, to, pos, next_visited));
             }
         }
         variants
     }
 
     /// Разворачивает все потоки по eps с общим потолком `MAX_THREADS`.
-    fn expand_epsilon_all(&self, threads: Vec<(Vec<RunStep>, i32)>) -> Vec<(Vec<RunStep>, i32)> {
-        let mut expanded: Vec<(Vec<RunStep>, i32)> = Vec::new();
+    fn expand_epsilon_all(&self, threads: Vec<Thread>) -> Vec<Thread> {
+        let mut expanded: Vec<Thread> = Vec::new();
         for thread in &threads {
             let remaining = MAX_THREADS.saturating_sub(expanded.len());
             if remaining == 0 {
@@ -263,54 +294,55 @@ impl FA {
     /// завершения в финальном состоянии. Пути, сошедшиеся в одном состоянии,
     /// остаются отдельными трассами.
     ///
-    /// eps-переход ветвится: автомат может пойти по `$`-ребру, а может остаться в
-    /// текущем состоянии. Разворачивание делается до первого символа и после
-    /// каждого прочитанного символа (включая последний). Пройденные `$`-шаги
-    /// записываются в историю только соответствующей ветви. Символ читается
-    /// только из состояния конкретной ветви; несколько eps-переходов подряд дают
-    /// несколько ветвей, eps-циклы обрываются `visited` и не дают бесконечных трасс.
+    /// Метка перехода читается целиком: переход `q0 --123--> q1` поглощает три
+    /// символа за один шаг и не читает `12` или `1234`. Несколько меток,
+    /// совпадающих со входом в одной позиции, дают несколько ветвей.
     ///
-    /// Сообщается о каждой ветви, включая прерванные: поток, который не может
-    /// прочитать текущий символ, сохраняется с частичной историей и
+    /// eps-переход ветвится: автомат может пойти по `$`-ребру, а может остаться в
+    /// текущем состоянии. Разворачивание делается до первого фрагмента и после
+    /// каждого прочитанного фрагмента (включая последний). Пройденные `$`-шаги
+    /// записываются в историю только соответствующей ветви; eps-циклы обрываются
+    /// `visited` и не дают бесконечных трасс.
+    ///
+    /// Сообщается о каждой ветви, включая прерванные: поток, для которого в текущей
+    /// позиции нет ни одной подходящей метки, сохраняется с частичной историей и
     /// `isFinal = false`. На `accepted` влияют только потоки, дочитавшие весь
     /// вход и оказавшиеся в финальном состоянии: тупиковые ветви не отменяют
     /// принятие.
     ///
     /// Семантика:
     /// - Если в автомате нет финальных состояний, любая строка отклоняется.
-    /// - Символ вне алфавита останавливает чтение прямо перед ним, строка
-    ///   отклоняется.
+    /// - Фрагмент без подходящего перехода останавливает чтение прямо перед ним.
     /// - Число потоков ограничено, чтобы сдержать экспоненциальный рост в худшем
     ///   случае.
-    pub fn run_partial(&self, input: &[char]) -> (Vec<Trace>, bool) {
+    pub fn run_partial(&self, input: &[String]) -> (Vec<Trace>, bool) {
         if self.final_states.is_empty() {
             return (Vec::new(), false);
         }
 
         let mut result: Vec<Trace> = Vec::new();
-        // eps-ветвление до первого символа (и для пустого входа).
-        let mut threads = self.expand_epsilon_all(vec![(Vec::new(), self.initial_state)]);
+        // eps-ветвление до первого фрагмента (и для пустого входа).
+        let mut pending = self.expand_epsilon_all(vec![(Vec::new(), self.initial_state, 0)]);
+        let mut completed: Vec<Thread> = Vec::new();
 
-        for &symbol in input {
-            // Символ вне алфавита: останавливаем чтение прямо перед ним,
-            // финализируя живые на данный момент ветви (частичный прогресс).
-            // Ветвь не дочитала вход, поэтому она не допускающая, даже если
-            // застряла в финальном состоянии.
-            if !self.alphabet.contains(&symbol) {
-                for (steps, _) in threads {
-                    result.push(Trace {
-                        steps,
-                        isFinal: false,
-                    });
+        loop {
+            let mut next_threads: Vec<Thread> = Vec::new();
+            let mut has_unread = false;
+
+            for (history, state, pos) in pending {
+                if pos >= input.len() {
+                    completed.push((history, state, pos));
+                    continue;
                 }
-                return (result, false);
-            }
-
-            let mut next_threads: Vec<(Vec<RunStep>, i32)> = Vec::new();
-            for (history, state) in threads {
+                has_unread = true;
                 let mut advanced = false;
-                if let Some(targets) = self.transitions.get(&(state, symbol)) {
+
+                // Ищем метки, целиком совпадающие с входом в этой позиции.
+                // Разные ветви могут читать разные по длине фрагменты, поэтому
+                // позиция хранится в самой ветви, а не в цикле.
+                for (label, targets) in self.matching_transitions(state, input, pos) {
                     advanced = true;
+                    let next_pos = pos + label.chars().count();
                     for &to in targets {
                         if next_threads.len() >= MAX_THREADS {
                             break;
@@ -318,14 +350,14 @@ impl FA {
                         let mut steps = history.clone();
                         steps.push(RunStep {
                             from: state,
-                            symbol,
+                            symbol: label.clone(),
                             to,
                         });
-                        next_threads.push((steps, to));
+                        next_threads.push((steps, to, next_pos));
                     }
                 }
 
-                // Ветвь не может прочитать текущий символ: прерывается и
+                // Ветвь не может прочитать текущий фрагмент: прерывается и
                 // сохраняется с частичной историей и isFinal = false.
                 if !advanced {
                     result.push(Trace {
@@ -335,21 +367,22 @@ impl FA {
                 }
             }
 
-            if next_threads.is_empty() {
-                return (result, false);
+            if !has_unread || next_threads.is_empty() {
+                break;
             }
 
             let capped = next_threads.len() >= MAX_THREADS;
-            // eps-ветвление после прочитанного символа (перед следующим / в конце).
-            threads = self.expand_epsilon_all(next_threads);
+            // eps-ветвление после прочитанного фрагмента (перед следующим / в конце).
+            pending = self.expand_epsilon_all(next_threads);
             if capped {
+                completed.extend(pending);
                 break;
             }
         }
 
         let mut accepted = false;
-        for (steps, state) in threads {
-            let is_final = self.final_states.contains(&state);
+        for (steps, state, pos) in completed {
+            let is_final = pos == input.len() && self.final_states.contains(&state);
             accepted |= is_final;
             result.push(Trace {
                 steps,
@@ -367,7 +400,7 @@ impl FA {
                 continue;
             }
             closure.insert(current);
-            if let Some(next_states) = self.transitions.get(&(current, EPSILON)) {
+            if let Some(next_states) = self.transitions.get(&(current, EPSILON.to_string())) {
                 for next in next_states {
                     if !closure.contains(next) {
                         stack.push(*next);
@@ -378,14 +411,14 @@ impl FA {
         closure
     }
 
-    fn next_states_owned(&self, state: i32, symbol: char) -> HashSet<i32> {
+    fn next_states_owned(&self, state: i32, symbol: &str) -> HashSet<i32> {
         self.transitions
-            .get(&(state, symbol))
+            .get(&(state, symbol.to_string()))
             .cloned()
             .unwrap_or_default()
     }
 
-    fn next_states_with_epsilon_owned(&self, state: i32, symbol: char) -> HashSet<i32> {
+    fn next_states_with_epsilon_owned(&self, state: i32, symbol: &str) -> HashSet<i32> {
         let direct = self.next_states_owned(state, symbol);
         let mut result: HashSet<i32> = HashSet::new();
         for s in direct {
@@ -412,12 +445,12 @@ impl FA {
             if depth >= max_len {
                 continue;
             }
-            let mut moves: Vec<(char, i32)> = Vec::new();
-            for ch in self.alphabet.iter().copied().filter(|c| *c != EPSILON) {
+            let mut moves: Vec<(String, i32)> = Vec::new();
+            for ch in self.alphabet.iter().filter(|c| c.as_str() != EPSILON) {
                 for c in &closure {
-                    if let Some(targets) = self.transitions.get(&(*c, ch)) {
+                    if let Some(targets) = self.transitions.get(&(*c, ch.clone())) {
                         for &t in targets {
-                            moves.push((ch, t));
+                            moves.push((ch.clone(), t));
                         }
                     }
                 }
@@ -425,7 +458,7 @@ impl FA {
             for (ch, t) in moves {
                 if !dist.contains_key(&t) {
                     let mut next_path = path.clone();
-                    next_path.push(ch);
+                    next_path.push_str(&ch);
                     let next_depth = depth + 1;
                     dist.insert(t, next_path.clone());
                     queue.push_back((t, next_path, next_depth));
@@ -437,14 +470,15 @@ impl FA {
 
     /// Символы, не входящие в алфавит (цифры, затем буква, затем `$`), для
     /// негативных тестов. Возвращает до двух различных символов.
-    fn outside_alphabet_symbols(&self) -> Vec<char> {
-        let mut out: Vec<char> = Vec::new();
-        let preferred: Vec<char> = (b'0'..=b'9')
+    fn outside_alphabet_symbols(&self) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        let preferred: Vec<String> = (b'0'..=b'9')
             .chain(b'a'..=b'z')
             .chain(b'A'..=b'Z')
-            .map(|b| b as char)
+            .map(|b| (b as char).to_string())
             .collect();
-        let mut candidates: Vec<char> = vec!['0', '4', EPSILON];
+        let mut candidates: Vec<String> =
+            vec!["0".to_string(), "4".to_string(), EPSILON.to_string()];
         candidates.extend(preferred);
         for c in candidates {
             if !self.alphabet.contains(&c) && !out.contains(&c) {
@@ -463,9 +497,9 @@ impl FA {
         let mut visited: HashSet<i32> = HashSet::new();
 
         let closure = self.epsilon_closure_owned(start);
-        for ch in self.alphabet.iter().copied().filter(|c| *c != EPSILON) {
+        for ch in self.alphabet.iter().filter(|c| c.as_str() != EPSILON) {
             for c in &closure {
-                if let Some(targets) = self.transitions.get(&(*c, ch)) {
+                if let Some(targets) = self.transitions.get(&(*c, ch.clone())) {
                     for &t in targets {
                         if t == start {
                             return Some(ch.to_string());
@@ -484,19 +518,19 @@ impl FA {
                 continue;
             }
             let cl = self.epsilon_closure_owned(state);
-            for ch in self.alphabet.iter().copied().filter(|c| *c != EPSILON) {
+            for ch in self.alphabet.iter().filter(|c| c.as_str() != EPSILON) {
                 for c in &cl {
-                    if let Some(targets) = self.transitions.get(&(*c, ch)) {
+                    if let Some(targets) = self.transitions.get(&(*c, ch.clone())) {
                         for &t in targets {
                             if t == start {
                                 let mut cycle = path.clone();
-                                cycle.push(ch);
+                                cycle.push_str(ch);
                                 return Some(cycle);
                             }
                             if !visited.contains(&t) {
                                 visited.insert(t);
                                 let mut next_path = path.clone();
-                                next_path.push(ch);
+                                next_path.push_str(ch);
                                 queue.push_back((t, next_path, depth + 1));
                             }
                         }
@@ -538,11 +572,11 @@ impl FA {
             if depth >= max_len {
                 continue;
             }
-            for ch in self.alphabet.iter().copied().filter(|c| *c != EPSILON) {
-                if let Some(targets) = self.transitions.get(&(state, ch)) {
+            for ch in self.alphabet.iter().filter(|c| c.as_str() != EPSILON) {
+                if let Some(targets) = self.transitions.get(&(state, ch.clone())) {
                     for &t in targets {
                         let mut next = path.clone();
-                        next.push(ch);
+                        next.push_str(ch);
                         let closure = self.epsilon_closure_owned(t);
                         if closure.iter().any(|s| self.final_states.contains(s)) {
                             return Some(next);
@@ -567,10 +601,10 @@ impl FA {
         states.truncate(8);
         for state in states {
             let closure = self.epsilon_closure_owned(state);
-            for ch in self.alphabet.iter().copied().filter(|c| *c != EPSILON) {
+            for ch in self.alphabet.iter().filter(|c| c.as_str() != EPSILON) {
                 let has_transition = closure
                     .iter()
-                    .any(|c| self.transitions.contains_key(&(*c, ch)));
+                    .any(|c| self.transitions.contains_key(&(*c, ch.clone())));
                 if !has_transition {
                     result.insert(format!("{}{}", dist[&state], ch));
                 }
@@ -591,8 +625,8 @@ impl FA {
         let mut priority: HashSet<String> = HashSet::new();
 
         result.insert(String::new());
-        for ch in self.alphabet.iter().copied().filter(|c| *c != EPSILON) {
-            result.insert(ch.to_string());
+        for ch in self.alphabet.iter().filter(|c| c.as_str() != EPSILON) {
+            result.insert(ch.clone());
         }
 
         let dist = self.shortest_paths(depth);
@@ -605,11 +639,11 @@ impl FA {
 
         for ((from, symbol), _targets) in &self.transitions {
             if let Some(path) = dist.get(from) {
-                if *symbol == EPSILON {
+                if symbol == EPSILON {
                     result.insert(path.clone());
                 } else {
                     let mut activated = path.clone();
-                    activated.push(*symbol);
+                    activated.push_str(symbol);
                     result.insert(activated);
                 }
             }
@@ -624,8 +658,8 @@ impl FA {
                 bases.push(p.clone());
             }
         }
-        for ch in self.alphabet.iter().copied().filter(|c| *c != EPSILON) {
-            bases.push(ch.to_string());
+        for ch in self.alphabet.iter().filter(|c| c.as_str() != EPSILON) {
+            bases.push(ch.clone());
         }
         bases.sort();
         bases.dedup();
@@ -637,8 +671,8 @@ impl FA {
         result.insert(EPSILON.to_string());
         let invalid = outside
             .iter()
-            .find(|c| **c != EPSILON)
-            .map(|c| c.to_string())
+            .find(|c| c.as_str() != EPSILON)
+            .cloned()
             .unwrap_or_else(|| EPSILON.to_string());
         if let Some(base) = bases.first() {
             result.insert(format!("{}{}", invalid, base));
@@ -681,24 +715,39 @@ impl FA {
 
 impl Automaton for FA {
     type State = i32;
-    type Symbol = char;
+    type Symbol = String;
 
-    fn accepts(&self, input: &[char]) -> bool {
-        let mut current_states: HashSet<i32> = self.epsilon_closure_owned(self.initial_state);
-        for &symbol in input {
-            if !self.alphabet.contains(&symbol) {
+    fn accepts(&self, input: &[String]) -> bool {
+        fn explore(
+            fa: &FA,
+            state: i32,
+            pos: usize,
+            input: &[String],
+            visited: &mut HashSet<(i32, usize)>,
+        ) -> bool {
+            if !visited.insert((state, pos)) {
                 return false;
             }
-            let mut next_states: HashSet<i32> = HashSet::new();
-            for state in current_states {
-                next_states.extend(self.next_states_with_epsilon_owned(state, symbol));
+            if pos == input.len() && fa.final_states.contains(&state) {
+                return true;
             }
-            current_states = next_states;
-            if current_states.is_empty() {
-                return false;
+            if let Some(targets) = fa.transitions.get(&(state, EPSILON.to_string()))
+                && targets
+                    .iter()
+                    .any(|&to| explore(fa, to, pos, input, visited))
+            {
+                return true;
             }
+            fa.matching_transitions(state, input, pos)
+                .into_iter()
+                .flat_map(|(label, targets)| {
+                    let next_pos = pos + label.chars().count();
+                    targets.iter().map(move |&to| (to, next_pos))
+                })
+                .any(|(to, next_pos)| explore(fa, to, next_pos, input, visited))
         }
-        current_states.iter().any(|s| self.final_states.contains(s))
+
+        explore(self, self.initial_state, 0, input, &mut HashSet::new())
     }
 
     fn states(&self) -> &HashSet<i32> {
@@ -713,7 +762,7 @@ impl Automaton for FA {
         &self.final_states
     }
 
-    fn alphabet(&self) -> &HashSet<char> {
+    fn alphabet(&self) -> &HashSet<String> {
         &self.alphabet
     }
 }
@@ -728,9 +777,9 @@ impl NondeterministicAutomaton for FA {
             .collect()
     }
 
-    fn next_states(&self, state: &i32, symbol: &char) -> HashSet<&i32> {
+    fn next_states(&self, state: &i32, symbol: &String) -> HashSet<&i32> {
         self.transitions
-            .get(&(*state, *symbol))
+            .get(&(*state, symbol.clone()))
             .map(|states| states.iter().collect())
             .unwrap_or_default()
     }
@@ -739,8 +788,8 @@ impl NondeterministicAutomaton for FA {
 #[derive(Debug, Clone, Default)]
 pub struct FABuilder {
     states: HashSet<i32>,
-    alphabet: HashSet<char>,
-    transitions: HashMap<(i32, char), HashSet<i32>>,
+    alphabet: HashSet<String>,
+    transitions: HashMap<(i32, String), HashSet<i32>>,
     initial_state: Option<i32>,
     final_states: HashSet<i32>,
 }
@@ -763,22 +812,22 @@ impl FABuilder {
         self
     }
 
-    pub fn symbol(mut self, symbol: char) -> Self {
+    pub fn symbol(mut self, symbol: String) -> Self {
         self.alphabet.insert(symbol);
         self
     }
 
-    pub fn symbols(mut self, symbols: &[char]) -> Self {
-        for &symbol in symbols {
-            self.alphabet.insert(symbol);
+    pub fn symbols(mut self, symbols: &[String]) -> Self {
+        for symbol in symbols {
+            self.alphabet.insert(symbol.clone());
         }
         self
     }
 
-    pub fn transition(mut self, from: i32, symbol: char, to: i32) -> Self {
+    pub fn transition(mut self, from: i32, symbol: String, to: i32) -> Self {
         self.states.insert(from);
         self.states.insert(to);
-        self.alphabet.insert(symbol);
+        self.alphabet.insert(symbol.clone());
         self.transitions
             .entry((from, symbol))
             .or_default()
@@ -790,7 +839,7 @@ impl FABuilder {
         self.states.insert(from);
         self.states.insert(to);
         self.transitions
-            .entry((from, EPSILON))
+            .entry((from, EPSILON.to_string()))
             .or_default()
             .insert(to);
         self

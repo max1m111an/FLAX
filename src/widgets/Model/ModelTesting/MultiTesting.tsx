@@ -16,6 +16,7 @@ import { writeTextFile, readTextFile } from "@tauri-apps/plugin-fs";
 import { modelServiceRegistry } from "@/services/ModelServiceRegistry.ts";
 import { LineTest } from "@/types/Testing.ts";
 import { TABLE_CONFIGS } from "@/widgets/Model/ModelTesting/multiTestingConfig.tsx";
+import { compactTestInput } from "@/utils/testTokens.ts";
 
 export default function MultiTesting() {
     const currentTab = useCurrentTab();
@@ -34,7 +35,7 @@ export default function MultiTesting() {
 
     const handleOpenStep = async (line: string) => {
         try {
-            const response = await service.runStr(currentTab.id, line);
+            const response = await service.runStr(currentTab.id, compactTestInput(line));
             updateTab({
                 ...currentTab,
                 testMode: "solo",
@@ -49,8 +50,15 @@ export default function MultiTesting() {
     const handleMultiRun = async () => {
         setIsLoading(true);
         try {
-            const response = await service.runMultipleStr(currentTab.id, testLine?.split(/\r?\n/) || []);
-            setTraces(response);
+            const lines = testLine?.split(/\r?\n/) || [];
+            const response = await service.runMultipleStr(
+                currentTab.id,
+                lines.map(compactTestInput),
+            );
+            setTraces(response.map((trace: LineTest, index: number) => ({
+                ...trace,
+                line: lines[index] ?? trace.line,
+            })));
             setIsPlay(true);
         } catch (error) {
             console.error("Ошибка при запуске мульти-теста:", error);

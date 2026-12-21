@@ -5,7 +5,8 @@ use tauri::State;
 use crate::core::api::{check_automaton_multi_run, check_automaton_run, generate_id};
 use crate::core::automaton::AutomatonStore;
 use crate::core::types::{
-    AutomatonData, LineTest, Response, StateData, Trace, TransitionData, alphabet_from_transitions,
+    AutomatonData, LineTest, Response, RunStep, StateData, Trace, TransitionData,
+    alphabet_from_transitions, check_label,
 };
 use crate::fa::types::{EPSILON, FA, FABuilder};
 
@@ -111,13 +112,18 @@ pub(crate) fn remove_state(entry: &mut AutomatonData, state_id: i32) -> Result<(
     Ok(())
 }
 
-/// Добавляет по одному переходу на каждый символ; проверяет весь пакет до мутации.
+/// Добавляет по одному переходу на каждую целую метку; проверяет весь пакет до мутации.
 pub(crate) fn add_transitions(
     entry: &mut AutomatonData,
     from: i32,
     to: i32,
-    symbols: &[char],
+    symbols: &[String],
 ) -> Result<Vec<TransitionData>, String> {
+    let symbols = symbols
+        .iter()
+        .map(|symbol| check_label(symbol, "Метка перехода"))
+        .collect::<Result<Vec<_>, _>>()?;
+
     if !entry.states.iter().any(|s| s.id == from) {
         return Err(format!("Состояние {} не существует", from));
     }
@@ -125,8 +131,8 @@ pub(crate) fn add_transitions(
         return Err(format!("Состояние {} не существует", to));
     }
 
-    let mut planned: Vec<char> = Vec::with_capacity(symbols.len());
-    for &symbol in symbols {
+    let mut planned = Vec::with_capacity(symbols.len());
+    for symbol in symbols {
         let duplicate = planned.contains(&symbol)
             || entry
                 .transitions
@@ -163,8 +169,12 @@ pub(crate) fn update_transition(
     transition_id: i32,
     new_from: Option<i32>,
     new_to: Option<i32>,
-    new_symbol: Option<char>,
+    new_symbol: Option<String>,
 ) -> Result<TransitionData, String> {
+    let new_symbol = new_symbol
+        .map(|symbol| check_label(&symbol, "Метка перехода"))
+        .transpose()?;
+
     let idx = entry
         .transitions
         .iter()
@@ -264,7 +274,7 @@ pub fn fa_add_transition(
     automaton_id: i32,
     from: i32,
     to: i32,
-    symbols: Vec<char>,
+    symbols: Vec<String>,
 ) -> Result<Vec<TransitionData>, Response> {
     apply_to_entry(&state, automaton_id, |entry| {
         add_transitions(entry, from, to, &symbols)
@@ -280,7 +290,7 @@ pub fn fa_update_transition(
     transition_id: i32,
     new_from: Option<i32>,
     new_to: Option<i32>,
-    new_symbol: Option<char>,
+    new_symbol: Option<String>,
 ) -> Result<Vec<TransitionData>, Response> {
     let updated = apply_to_entry(&state, automaton_id, |entry| {
         update_transition(entry, transition_id, new_from, new_to, new_symbol)
@@ -317,7 +327,7 @@ pub fn fa_run_str(
 /// `FA::run_partial` (где eps-переходы ветвятся) и возвращает все трейсы,
 /// включая тупиковые. Факт принятия отражается в `Trace::isFinal`.
 pub(crate) fn run_fa_line(entry: &AutomatonData, input: &str) -> Result<Vec<Trace>, Response> {
-    let chars: Vec<char> = input.chars().collect();
+    let chars: Vec<String> = input.chars().map(|ch| ch.to_string()).collect();
     match data_to_fa(&entry.states, &entry.transitions) {
         Ok(fa) => {
             let (mut traces, _) = fa.run_partial(&chars);
@@ -392,16 +402,24 @@ pub fn fa_remove_automaton(
     crate::core::api::remove_automaton(state, automaton_id)
 }
 
+fn consumed_steps_len(steps: &[RunStep]) -> usize {
+    steps
+        .iter()
+        .filter(|step| step.symbol != EPSILON)
+        .map(|step| step.symbol.chars().count())
+        .sum()
+}
+
 /// Прогоняет одну строку на автомате. Возвращает, принята ли строка целиком
 /// (`true`, если хотя бы один поток после прочтения всей строки оказался в
-/// финальном состоянии), и сколько символов прочитано корректно (учитываются
-/// только шаги, отличные от `$`).
+/// финальном состоянии), и сколько символов прочитано корректно. Метка шага
+/// может содержать несколько символов; `$` ничего не поглощает.
 pub(crate) fn test_line(fa: &FA, input: &str) -> (bool, usize) {
-    let chars: Vec<char> = input.chars().collect();
+    let chars: Vec<String> = input.chars().map(|ch| ch.to_string()).collect();
     let (traces, accepted) = fa.run_partial(&chars);
     let correct_symbols = traces
         .iter()
-        .map(|t| t.steps.iter().filter(|s| s.symbol != EPSILON).count())
+        .map(|t| consumed_steps_len(&t.steps))
         .max()
         .unwrap_or(0);
     (accepted, correct_symbols)
@@ -418,7 +436,7 @@ pub(crate) fn data_to_fa(
         if state.isInitial {
             builder = builder.set_initial(state.id);
         }
-        if state.isFinal.unwrap() {
+        if state.isFinal.unwrap_or(false) {
             builder = builder.set_final(state.id);
         }
     }
@@ -437,7 +455,7 @@ pub(crate) fn data_to_fa(
         if trans.symbol == EPSILON {
             builder = builder.epsilon(trans.from, trans.to);
         } else {
-            builder = builder.transition(trans.from, trans.symbol, trans.to);
+            builder = builder.transition(trans.from, trans.symbol.clone(), trans.to);
         }
     }
 
