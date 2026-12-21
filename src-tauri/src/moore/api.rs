@@ -60,7 +60,7 @@ pub(crate) fn add_moore_transition(
         .any(|t| t.from == from && t.symbol == symbol)
     {
         return Err(format!(
-            "Переход из {} по входу '{}' уже существует",
+            "Переход из q{} по входу '{}' уже существует",
             from, symbol
         ));
     }
@@ -106,7 +106,7 @@ pub(crate) fn update_moore_transition(
         .any(|t| t.id != transition_id && t.from == updated.from && t.symbol == updated.symbol)
     {
         return Err(format!(
-            "Переход из {} по входу '{}' уже существует",
+            "Переход из q{} по входу '{}' уже существует",
             updated.from, updated.symbol
         ));
     }

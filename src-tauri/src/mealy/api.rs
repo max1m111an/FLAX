@@ -59,7 +59,7 @@ pub(crate) fn add_mealy_transition(
         .any(|t| t.from == from && t.symbol == input)
     {
         return Err(format!(
-            "Переход из {} по входу '{}' уже существует",
+            "Переход из q{} по входу '{}' уже существует",
             from, input
         ));
     }
@@ -114,7 +114,7 @@ pub(crate) fn update_mealy_transition(
         .any(|t| t.id != transition_id && t.from == updated.from && t.symbol == updated.symbol)
     {
         return Err(format!(
-            "Переход из {} по входу '{}' уже существует",
+            "Переход из q{} по входу '{}' уже существует",
             updated.from, updated.symbol
         ));
     }
