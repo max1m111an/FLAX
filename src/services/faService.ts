@@ -25,6 +25,7 @@ export const faService: IAutomatonService<
 
     async deleteAutomaton (id: number) {
         await call("fa_remove_automaton", { automatonId: id });
+        markDirty(id, false);
     },
 
     async addState (automatonId: number, payload: StatePayload) {
@@ -80,7 +81,7 @@ export const faService: IAutomatonService<
 
     async addTransition (automatonId: number, from: number, to: number, symbolStr: string) {
         let symbols = symbolStr
-            .split("")
+            .split(/\s+/)
             .map((s) => s.trim())
             .filter((s) => s !== "");
 
@@ -118,6 +119,7 @@ export const faService: IAutomatonService<
     },
 
     async removeTransition (automatonId: number, transitionsId: number[]) {
+        if (transitionsId.length === 0) return;
         await call("fa_remove_transition", { automatonId, transitionsId });
         markDirty(automatonId, true);
     },

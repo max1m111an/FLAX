@@ -5,6 +5,7 @@ import { TraceHighlight } from "@/types/Tabs.ts";
 import { RunStep, Trace } from "@/types/Testing.ts";
 import { TransitionModel } from "@/types/Automaton.ts";
 import { EPS } from "@/configs/CommonConst.ts";
+import { compactTestInput, splitTestInput } from "@/utils/testTokens.ts";
 
 /**
  * Находит все переходы на графе, соответствующие конкретному шагу трассы.
@@ -23,54 +24,88 @@ const findMatchingTransitionIds = (
 
 
 /**
+ * Считает число не-eps шагов трассы, то есть число поглощённых цепочек.
+ * @param trace Прогон автомата.
+ * @returns Количество реальных шагов.
+ */
+const countRealSteps = (trace: { steps: RunStep[] }): number =>
+    (trace.steps ?? []).filter((step) => step.symbol !== EPS).length;
+
+/**
+ * Берёт префикс шагов трассы по числу поглощённых цепочек.
+ * В префикс включаются все шаги до `consumed`-й реальной цепочки вместе с
+ * последующими eps-переходами. Если цепочек в трассе меньше, возвращаются все шаги.
+ * @param steps Шаги трассы.
+ * @param consumed Число поглощённых цепочек.
+ * @returns Шаги, которые нужно показать на текущем шаге.
+ */
+const tracePrefix = (steps: RunStep[], consumed: number): RunStep[] => {
+    let real = 0;
+    let endIdx = -1;
+
+    for (let i = 0; i < steps.length; i++) {
+        if (steps[i].symbol !== EPS) {
+            real++;
+        }
+        if (real <= consumed) {
+            endIdx = i;
+        }
+        if (real === consumed) {
+            let j = i + 1;
+            while (j < steps.length && steps[j].symbol === EPS) {
+                j++;
+            }
+            endIdx = j - 1;
+            break;
+        }
+    }
+
+    return endIdx >= 0 ? steps.slice(0, endIdx + 1) : [];
+};
+
+/**
  * Возвращает список уникальных веток для шага `consumed`.
- * Схлопывает ветки с одинаковым префиксом, показывает ветку в момент обрыва
- * и скрывает её на следующих шагах при наличии активных веток.
+ * Ветки с разной длиной цепочек показываются независимо: завершённые успешные
+ * ветки остаются видимыми, активные ветки показываются своим префиксом.
  */
 export const getVisibleTraces = (
     traces: Trace[],
     consumed: number,
 ): Trace[] => {
     if (traces.length === 0) return [];
-    if (consumed <= 0) return [ traces[0] ];
 
-    const aliveOrJustFailed: { trace: Trace; key: string }[] = [];
-    const earlierFailed: { trace: Trace; key: string }[] = [];
+    if (consumed <= 0) {
+        const uniqueMap = new Map<string, Trace>();
+        for (const trace of traces) {
+            const key = (trace.steps ?? [])
+                .map((s) => `${s.from}->${s.to}:${s.symbol}`)
+                .join("|") + `|${trace.isFinal ? "F" : "N"}`;
+            if (!uniqueMap.has(key)) {
+                uniqueMap.set(key, trace);
+            }
+        }
+        return Array.from(uniqueMap.values());
+    }
+
+    const activeOrDone: { trace: Trace; key: string }[] = [];
+    const failed: { trace: Trace; key: string }[] = [];
 
     for (const trace of traces) {
         const steps = trace.steps ?? [];
-        let totalReal = 0;
-        let targetIdx = -1;
+        const realCount = countRealSteps(trace);
+        const completed = consumed >= realCount;
+        const prefix = tracePrefix(steps, consumed);
+        const prefixKey = prefix.map((s) => `${s.from}->${s.to}:${s.symbol}`).join("|");
+        const key = `${prefixKey}|${trace.isFinal ? "F" : "N"}|${realCount}`;
 
-        for (let i = 0; i < steps.length; i++) {
-            if (steps[i].symbol !== EPS) {
-                totalReal++;
-            }
-            if (totalReal === consumed) {
-                targetIdx = i;
-                while (i + 1 < steps.length && steps[i + 1].symbol === EPS) {
-                    i++;
-                    targetIdx = i;
-                }
-                break;
-            }
-        }
-
-        const prefixSteps = targetIdx !== -1 ? steps.slice(0, targetIdx + 1) : steps;
-        const prefixKey = prefixSteps.map((s) => `${s.from}->${s.to}:${s.symbol}`).join("|");
-
-        const isReached = targetIdx !== -1;
-        const justFailedHere = !isReached && totalReal === consumed - 1;
-
-        if (isReached || justFailedHere) {
-            const key = justFailedHere ? `${prefixKey}|FAIL@${consumed}` : prefixKey;
-            aliveOrJustFailed.push({ trace, key });
+        if (!completed || trace.isFinal) {
+            activeOrDone.push({ trace, key });
         } else {
-            earlierFailed.push({ trace, key: prefixKey });
+            failed.push({ trace, key });
         }
     }
 
-    const pool = aliveOrJustFailed.length > 0 ? aliveOrJustFailed : earlierFailed;
+    const pool = activeOrDone.length > 0 ? activeOrDone : failed;
     const uniqueMap = new Map<string, Trace>();
 
     for (const item of pool) {
@@ -84,13 +119,12 @@ export const getVisibleTraces = (
 
 
 /**
- * Рассчитывает подсветку состояний и переходов для `consumed` поглощённых символов входной строки.
- * Корректно обрабатывает eps-переходы (`EPS`), не сдвигая индексы символов.
+ * Рассчитывает подсветку состояний и переходов для `consumed` поглощённых цепочек.
+ * Корректно обрабатывает eps-переходы (`EPS`) и ветки разной длины.
  */
 const buildTraceHighlights = (
     activeTraces: { steps: RunStep[]; isFinal: boolean }[],
     consumed: number,
-    totalSymbols: number,
     transitions: TransitionModel[],
     initialStateId?: number,
 ): { states: TraceHighlight[] | null; transitions: TraceHighlight[] | null } => {
@@ -100,33 +134,16 @@ const buildTraceHighlights = (
 
     const stateMap = new Map<number, "success" | "error">();
     const transitionMap = new Map<number, "success" | "error">();
-    const atEnd = consumed >= totalSymbols;
 
     for (const trace of activeTraces) {
         const steps = trace.steps ?? [];
-
-        let realCount = 0;
-        let targetIdx = -1;
-
-        for (let i = 0; i < steps.length; i++) {
-            if (steps[i].symbol !== EPS) {
-                realCount++;
-            }
-            if (realCount === consumed) {
-                targetIdx = i;
-                while (i + 1 < steps.length && steps[i + 1].symbol === EPS) {
-                    i++;
-                    targetIdx = i;
-                }
-                break;
-            }
-        }
-
-        const matched = targetIdx !== -1;
-        const activeStep = matched ? steps[targetIdx] : steps[steps.length - 1];
+        const realCount = countRealSteps(trace);
+        const prefix = tracePrefix(steps, consumed);
+        const activeStep = prefix[prefix.length - 1];
         const stateId = activeStep ? activeStep.to : initialStateId;
+        const inProgress = consumed < realCount;
         const status: "success" | "error" =
-            !matched || (atEnd && !trace.isFinal) ? "error" : "success";
+            inProgress || trace.isFinal ? "success" : "error";
 
         if (stateId !== undefined && stateMap.get(stateId) !== "success") {
             stateMap.set(stateId, status);
@@ -165,7 +182,9 @@ export function useTesting () {
     const [ currentIndex, setCurrentIndex ] = useState<number>(0);
     const initializedTabIdRef = useRef<number | null>(null);
 
-    const symbols = testLine.split("");
+    const stepCount = traces.length > 0
+        ? Math.max(splitTestInput(testLine).length, ...traces.map(countRealSteps))
+        : splitTestInput(testLine).length;
     const service = modelServiceRegistry.getService(currentTab.type);
 
     const applyHighlights = (consumed: number, activeTraces: { steps: RunStep[]; isFinal: boolean }[]) => {
@@ -173,7 +192,6 @@ export function useTesting () {
         const { states, transitions } = buildTraceHighlights(
             activeTraces,
             consumed,
-            symbols.length,
             currentTab.automaton.transitions,
             initialId,
         );
@@ -214,7 +232,7 @@ export function useTesting () {
         if (!testLine || !service) return;
 
         try {
-            const response = await service.runStr(currentTab.automaton.id, testLine);
+            const response = await service.runStr(currentTab.automaton.id, compactTestInput(testLine));
             const nextTraces = Array.isArray(response) ? response : [];
             setTraces(nextTraces);
             applyHighlights(0, nextTraces);
@@ -227,7 +245,7 @@ export function useTesting () {
     };
 
     const handleStep = () => {
-        if (currentIndex < symbols.length) {
+        if (currentIndex < stepCount) {
             const nextIndex = currentIndex + 1;
             setCurrentIndex(nextIndex);
             applyHighlights(nextIndex, traces);
@@ -243,8 +261,8 @@ export function useTesting () {
     };
 
     const handleFastForward = () => {
-        setCurrentIndex(symbols.length);
-        applyHighlights(symbols.length, traces);
+        setCurrentIndex(stepCount);
+        applyHighlights(stepCount, traces);
     };
 
     const handleReset = () => {
@@ -260,7 +278,7 @@ export function useTesting () {
         setTestLine,
         isPlay,
         currentIndex,
-        symbols,
+        stepCount,
         traces: visibleTraces,
         currentTab,
         handlePlay,

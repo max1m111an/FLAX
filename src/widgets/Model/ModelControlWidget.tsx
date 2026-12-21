@@ -10,7 +10,6 @@ import Move from "@/assets/svg/Move.svg?react";
 import clsx from "clsx";
 import styles from "../../scenes/ModelScene.module.scss";
 import { useCurrentTab, useTabs } from "@/context/TabsContext.tsx";
-import { useRecentFiles } from "@/context/RecentFilesContext.tsx";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { isDirty } from "@/services/dirtyState.ts";
 
@@ -18,22 +17,15 @@ import { isDirty } from "@/services/dirtyState.ts";
 export default function ModelControlWidget() {
     const currentTab = useCurrentTab();
     const { updateTab, saveTab } = useTabs();
-    const { addFile } = useRecentFiles();
 
     const handleSaveJFF = async () => {
         if (currentTab?.isSaved && !isDirty(currentTab.id)) {
             return;
         }
-        const filePath = currentTab?.savedPath;
-        if (filePath) {
-            saveTab(currentTab);
-            addFile(filePath, currentTab.type);
-            return;
-        }
-        saveTab(currentTab);
+        await saveTab(currentTab);
     };
     const handleSaveAsJFF = async () => {
-        saveTab(currentTab, true);
+        await saveTab(currentTab, true);
     };
     return (
         <div className={ styles.modelLeftControlWrapper }>

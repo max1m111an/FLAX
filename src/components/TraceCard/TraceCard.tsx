@@ -10,8 +10,6 @@ import { EPS } from "@/configs/CommonConst.ts";
 interface TraceCardProps {
     traceSteps: Trace;
     currentIndex: number;
-    testLineLength: number;
-    symbols: string[];
     currentAutomaton: AutomatonModel;
     type: AutomatonType;
 }
@@ -22,14 +20,16 @@ interface TraceCardProps {
 export function TraceCard({
     traceSteps,
     currentIndex,
-    testLineLength,
-    symbols,
     currentAutomaton,
     type,
 }: TraceCardProps) {
     const isMealy = type === "MEALY";
     const steps = traceSteps.steps ?? [];
     const initialStateId = currentAutomaton.states.find((s) => s.isInitial)?.id;
+    const traceSymbols = steps
+        .filter((step) => step.symbol !== EPS)
+        .map((step) => step.symbol);
+    const testLineLength = traceSymbols.length;
 
     let totalRealConsumed = 0;
     let sliceEnd = 0;
@@ -47,7 +47,7 @@ export function TraceCard({
         ? []
         : steps.slice(0, sliceEnd);
 
-    const isFailedAtCurrentStep = currentIndex > totalRealConsumed;
+    const isFailedAtCurrentStep = currentIndex > totalRealConsumed && !traceSteps.isFinal;
     if (isFailedAtCurrentStep) {
         visibleSteps.push(undefined);
     }
@@ -56,7 +56,7 @@ export function TraceCard({
     const currentStateId = lastExecutedStep ? lastExecutedStep.to : initialStateId;
     const currentStateLabel = currentAutomaton.states.find((n) => n.id === currentStateId)?.label;
 
-    const isAtEnd = currentIndex >= symbols.length;
+    const isAtEnd = currentIndex >= traceSymbols.length;
     const showTraceStatus = isFailedAtCurrentStep || isAtEnd;
     const isAccepted = !isFailedAtCurrentStep && isAtEnd && traceSteps.isFinal;
 
@@ -70,7 +70,7 @@ export function TraceCard({
             </div>
 
             <div className={ styles.lineStateWrapper }>
-                {symbols.map((char, index) => {
+                {traceSymbols.map((char, index) => {
                     const isActiveForTrace = index <= totalRealConsumed;
                     const isPassed = index < currentIndex && isActiveForTrace;
                     const isCurrent = index === currentIndex && isActiveForTrace;
@@ -139,7 +139,7 @@ export function TraceCard({
                             ? step.from
                             : (prevStep ? prevStep.to : initialStateId);
                         const toNodeId = step ? step.to : undefined;
-                        const symbolLabel = step ? step.symbol : symbols[totalRealConsumed];
+                        const symbolLabel = step ? step.symbol : traceSymbols[totalRealConsumed];
                         const mealyOutput = step ? (step as RunStepMealy).output : "—";
 
                         return (

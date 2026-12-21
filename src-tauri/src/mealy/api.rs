@@ -5,8 +5,8 @@ use tauri::State;
 use crate::core::api::{check_automaton_mealy_multi_run, check_automaton_mealy_run, generate_id};
 use crate::core::automaton::AutomatonStore;
 use crate::core::types::{
-    AutomatonData, AutomatonType, MealyLineTest, MealyRunResult, Response, StateData,
-    TransitionData,
+    AutomatonData, AutomatonType, MealyLineTest, MealyRunResult, MealyRunStep, Response, StateData,
+    TransitionData, check_label,
 };
 use crate::fa::api::{
     add_state, apply_to_entry, create_new_fa, remove_state, remove_transitions, update_state,
@@ -39,9 +39,11 @@ pub(crate) fn add_mealy_transition(
     entry: &mut AutomatonData,
     from: i32,
     to: i32,
-    input: char,
-    output: char,
+    input: String,
+    output: String,
 ) -> Result<TransitionData, String> {
+    let input = check_label(&input, "Входная метка перехода")?;
+    let output = check_label(&output, "Выходная метка перехода")?;
     if !entry.states.iter().any(|s| s.id == from) {
         return Err(format!("Состояние {} не существует", from));
     }
@@ -75,7 +77,7 @@ pub(crate) fn add_mealy_transition(
     Ok(created)
 }
 
-/// Обновляет символ `input` и/или `output` существующего перехода.
+/// Обновляет метку `input` и/или `output` существующего перехода.
 ///
 /// `None` оставляет соответствующее поле без изменений; `from`/`to`/`id` никогда
 /// не меняются. Валидация выполняется до любых изменений, поэтому при `Err` запись
@@ -85,8 +87,8 @@ pub(crate) fn add_mealy_transition(
 pub(crate) fn update_mealy_transition(
     entry: &mut AutomatonData,
     transition_id: i32,
-    input: Option<char>,
-    output: Option<char>,
+    input: Option<String>,
+    output: Option<String>,
 ) -> Result<TransitionData, String> {
     let idx = entry
         .transitions
@@ -96,14 +98,14 @@ pub(crate) fn update_mealy_transition(
 
     let mut updated = entry.transitions[idx].clone();
 
-    if let Some(symbol) = input {
-        updated.symbol = symbol;
+    if let Some(input) = input {
+        updated.symbol = check_label(&input, "Входная метка перехода")?;
     }
-    if let Some(symbol) = output {
-        updated.output = Some(symbol);
+    if let Some(output) = output {
+        updated.output = Some(check_label(&output, "Выходная метка перехода")?);
     }
 
-    if updated.symbol == EPSILON || updated.output == Some(EPSILON) {
+    if updated.symbol == EPSILON || updated.output.as_deref() == Some(EPSILON) {
         return Err("Машина Мили не поддерживает eps-переходы".to_string());
     }
     if entry
@@ -153,17 +155,18 @@ pub(crate) fn data_to_mm(
         }
         let output = trans
             .output
+            .clone()
             .ok_or_else(|| format!("Переход {} не имеет выходного символа", trans.id))?;
-        builder = builder.transition(trans.from, trans.symbol, trans.to, output);
+        builder = builder.transition(trans.from, trans.symbol.clone(), trans.to, output);
     }
 
     builder.build()
 }
 
 /// Прогоняет цепочку на машине Мили. У машины Мили нет допускающих состояний:
-/// она либо обрабатывает весь вход, либо останавливается на первой паре
-/// `(state, input)` без перехода. Факт полной обработки отражается в длине
-/// `steps` и выходной строке.
+/// она либо обрабатывает весь вход, либо останавливается там, где ни одна
+/// входная метка не подходит. Прочитанный фрагмент определяется суммарной
+/// длиной входных меток в `steps`.
 pub(crate) fn run_mealy(entry: &AutomatonData, input: &str) -> Result<MealyRunResult, Response> {
     let mm = match data_to_mm(&entry.states, &entry.transitions) {
         Ok(mm) => mm,
@@ -175,10 +178,14 @@ pub(crate) fn run_mealy(entry: &AutomatonData, input: &str) -> Result<MealyRunRe
         }
     };
 
-    let chars: Vec<char> = input.chars().collect();
+    let chars: Vec<String> = input.chars().map(|ch| ch.to_string()).collect();
     let (steps, output) = mm.run(&chars);
 
     Ok(MealyRunResult { output, steps })
+}
+
+fn consumed_steps_len(steps: &[MealyRunStep]) -> usize {
+    steps.iter().map(|step| step.symbol.chars().count()).sum()
 }
 
 /// Прогоняет несколько цепочек на машине Мили и возвращает по одной записи на
@@ -188,12 +195,12 @@ pub(crate) fn multi_run_mealy(
     inputs: &[String],
 ) -> Result<Vec<MealyLineTest>, Response> {
     match crate::core::api::multi_run_automaton(entry, inputs, data_to_mm, |mm, line| {
-        let chars: Vec<char> = line.chars().collect();
+        let chars: Vec<String> = line.chars().map(|ch| ch.to_string()).collect();
         let (steps, output) = mm.run(&chars);
         MealyLineTest {
             line: line.to_string(),
             output,
-            isComplete: steps.len() == chars.len(),
+            isComplete: consumed_steps_len(&steps) == chars.len(),
         }
     }) {
         Ok(results) => Ok(results),
@@ -261,8 +268,8 @@ pub fn mealy_add_transition(
     automaton_id: i32,
     from: i32,
     to: i32,
-    input: char,
-    output: char,
+    input: String,
+    output: String,
 ) -> Result<Vec<TransitionData>, Response> {
     let created = apply_to_entry(&state, automaton_id, |entry| {
         add_mealy_transition(entry, from, to, input, output)
@@ -276,8 +283,8 @@ pub fn mealy_update_transition(
     state: State<'_, AutomatonStore>,
     automaton_id: i32,
     transition_id: i32,
-    input: Option<char>,
-    output: Option<char>,
+    input: Option<String>,
+    output: Option<String>,
 ) -> Result<Vec<TransitionData>, Response> {
     let updated = apply_to_entry(&state, automaton_id, |entry| {
         update_mealy_transition(entry, transition_id, input, output)

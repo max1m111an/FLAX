@@ -21,7 +21,7 @@ export interface IAutomatonService<
         transitionId: number,
         changes: Partial<TransitionEditorEntry>,
     ): Promise<TTransition[]>;
-    removeTransition(automatonId: number, transitionId: number[]): Promise<void>;
+    removeTransition(automatonId: number, transitionsId: number[]): Promise<void>;
 
     runStr(automatonId: number, input: string): Promise<Trace[]>;
     runMultipleStr(automatonId: number, inputs: string[]): Promise<TMultiRunResponse>;
