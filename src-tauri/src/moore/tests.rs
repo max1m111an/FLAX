@@ -44,15 +44,15 @@ fn builder_creates_valid_mmr() {
     let mmr = MMr::builder()
         .set_initial(0, "0")
         .state(1, "1")
-        .transition(0, 'a', 1)
+        .transition(0, "a", 1)
         .build()
         .expect("машина должна собраться");
 
     assert_eq!(mmr.initial_state(), 0);
     assert_eq!(mmr.output_of(0), Some("0"));
     assert_eq!(mmr.output_of(1), Some("1"));
-    assert_eq!(mmr.step(0, 'a'), Some(1));
-    assert!(mmr.input_alphabet().contains(&'a'));
+    assert_eq!(mmr.step(0, "a"), Some(1));
+    assert!(mmr.input_alphabet().contains("a"));
     assert!(mmr.output_alphabet().contains("0"));
     assert!(mmr.output_alphabet().contains("1"));
 }
@@ -67,9 +67,9 @@ fn builder_fails_without_initial() {
 fn new_fails_when_state_has_no_output() {
     let result = MMr::new(
         HashSet::from([0, 1]),
-        HashSet::from(['a']),
+        HashSet::from(["a".to_string()]),
         HashSet::from(["0".to_string()]),
-        vec![MooreTransition::new(0, 'a', 1)],
+        vec![MooreTransition::new(0, "a", 1)],
         HashMap::from([(0, "0".to_string())]),
         0,
     );
@@ -80,11 +80,11 @@ fn new_fails_when_state_has_no_output() {
 fn new_fails_on_conflicting_state_input_pair() {
     let result = MMr::new(
         HashSet::from([0, 1]),
-        HashSet::from(['a']),
+        HashSet::from(["a".to_string()]),
         HashSet::from(["0".to_string(), "1".to_string()]),
         vec![
-            MooreTransition::new(0, 'a', 1),
-            MooreTransition::new(0, 'a', 0),
+            MooreTransition::new(0, "a", 1),
+            MooreTransition::new(0, "a", 0),
         ],
         HashMap::from([(0, "0".to_string()), (1, "1".to_string())]),
         0,
@@ -130,7 +130,7 @@ fn add_transition_stores_input_without_output() {
 
     assert_eq!(created.from, 0);
     assert_eq!(created.to, 1);
-    assert_eq!(created.symbol, 'a');
+    assert_eq!(created.symbol, "a");
     assert_eq!(created.output, None);
     assert_eq!(entry.transitions.len(), 1);
 }
@@ -180,11 +180,11 @@ fn update_transition_changes_symbol() {
 
     let updated = update_moore_transition(&mut entry, created.id, Some("b".to_string())).expect("обновление");
 
-    assert_eq!(updated.symbol, 'b');
+    assert_eq!(updated.symbol, "b");
     assert_eq!(updated.output, None);
     assert_eq!(updated.from, 0);
     assert_eq!(updated.to, 1);
-    assert_eq!(entry.transitions[0].symbol, 'b');
+    assert_eq!(entry.transitions[0].symbol, "b");
 }
 
 #[test]
@@ -204,7 +204,7 @@ fn update_transition_rejects_epsilon() {
     let created = add_moore_transition(&mut entry, 0, 1, "a").expect("переход");
 
     assert!(update_moore_transition(&mut entry, created.id, Some("$".to_string())).is_err());
-    assert_eq!(entry.transitions[0].symbol, 'a');
+    assert_eq!(entry.transitions[0].symbol, "a");
 }
 
 #[test]
@@ -227,4 +227,51 @@ fn remove_automaton_removes_created_moore() {
     let removed = store.remove(automaton.id);
     assert!(removed.is_some());
     assert!(store.get(automaton.id).is_none());
+}
+
+#[test]
+fn add_transition_keeps_whole_label_and_unicode() {
+    let mut entry = moore_entry();
+
+    let created = add_moore_transition(&mut entry, 0, 1, "123").expect("метка целиком");
+    assert_eq!(created.symbol, "123");
+
+    let unicode = add_moore_transition(&mut entry, 1, 0, "λ→").expect("unicode-метка");
+    assert_eq!(unicode.symbol, "λ→");
+
+    let alphabet = entry.get_alphabet();
+    assert!(alphabet.iter().any(|label| label == "123"));
+    assert!(alphabet.iter().any(|label| label == "λ→"));
+    assert!(!alphabet.iter().any(|label| label == "1"));
+}
+
+#[test]
+fn add_transition_rejects_empty_and_duplicate_whole_label() {
+    let mut entry = moore_entry();
+    assert!(add_moore_transition(&mut entry, 0, 1, "").is_err());
+    assert!(entry.transitions.is_empty());
+
+    add_moore_transition(&mut entry, 0, 1, "12").expect("первая метка");
+    add_moore_transition(&mut entry, 1, 0, "12").expect("та же метка из другого состояния");
+    assert!(add_moore_transition(&mut entry, 0, 0, "12").is_err());
+    add_moore_transition(&mut entry, 0, 0, "123").expect("перекрывающаяся, но другая метка");
+
+    let created = entry.transitions[0].clone();
+    assert!(update_moore_transition(&mut entry, created.id, Some(String::new())).is_err());
+    assert_eq!(entry.transitions[0].symbol, "12");
+}
+
+#[test]
+fn mmr_step_matches_the_whole_label() {
+    let mmr = MMr::builder()
+        .set_initial(0, "0")
+        .state(1, "1")
+        .transition(0, "123", 1)
+        .build()
+        .expect("машина должна собраться");
+
+    assert_eq!(mmr.step(0, "123"), Some(1));
+    assert_eq!(mmr.step(0, "12"), None);
+    assert!(mmr.input_alphabet().contains("123"));
+    assert!(!mmr.input_alphabet().contains("1"));
 }

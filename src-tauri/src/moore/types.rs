@@ -7,17 +7,22 @@
 use std::collections::{HashMap, HashSet};
 
 /// Один переход машины Мура: в состоянии `from`, прочитав `input`, перейти в `to`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+/// Входная метка — целая строка любой ненулевой длины, читаемая за один шаг.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct MooreTransition {
     pub from: i32,
-    pub input: char,
+    pub input: String,
     pub to: i32,
 }
 
 #[allow(dead_code)]
 impl MooreTransition {
-    pub fn new(from: i32, input: char, to: i32) -> Self {
-        MooreTransition { from, input, to }
+    pub fn new(from: i32, input: impl Into<String>, to: i32) -> Self {
+        MooreTransition {
+            from,
+            input: input.into(),
+            to,
+        }
     }
 }
 
@@ -26,10 +31,10 @@ impl MooreTransition {
 #[derive(Debug, Clone)]
 pub struct MMr {
     states: HashSet<i32>,
-    input_alphabet: HashSet<char>,
+    input_alphabet: HashSet<String>,
     output_alphabet: HashSet<String>,
     /// `(from, input) -> to`. Ключ обеспечивает детерминизм.
-    transitions: HashMap<(i32, char), i32>,
+    transitions: HashMap<(i32, String), i32>,
     /// `state -> output`.
     state_outputs: HashMap<i32, String>,
     initial_state: i32,
@@ -42,7 +47,7 @@ impl MMr {
     /// перезаписывались.
     pub fn new(
         states: HashSet<i32>,
-        input_alphabet: HashSet<char>,
+        input_alphabet: HashSet<String>,
         output_alphabet: HashSet<String>,
         transitions: Vec<MooreTransition>,
         state_outputs: HashMap<i32, String>,
@@ -72,7 +77,7 @@ impl MMr {
             }
         }
 
-        let mut map: HashMap<(i32, char), i32> = HashMap::new();
+        let mut map: HashMap<(i32, String), i32> = HashMap::new();
         for t in &transitions {
             if !states.contains(&t.from) {
                 return Err(format!(
@@ -92,7 +97,7 @@ impl MMr {
                     t.input
                 ));
             }
-            if map.insert((t.from, t.input), t.to).is_some() {
+            if map.insert((t.from, t.input.clone()), t.to).is_some() {
                 return Err(format!(
                     "Повторяющийся переход из состояния '{}' по символу '{}' — машина Мура должна быть детерминированной",
                     t.from, t.input
@@ -118,7 +123,7 @@ impl MMr {
         &self.states
     }
 
-    pub fn input_alphabet(&self) -> &HashSet<char> {
+    pub fn input_alphabet(&self) -> &HashSet<String> {
         &self.input_alphabet
     }
 
@@ -126,7 +131,7 @@ impl MMr {
         &self.output_alphabet
     }
 
-    pub fn transitions(&self) -> &HashMap<(i32, char), i32> {
+    pub fn transitions(&self) -> &HashMap<(i32, String), i32> {
         &self.transitions
     }
 
@@ -142,8 +147,9 @@ impl MMr {
         self.state_outputs.get(&state).map(String::as_str)
     }
 
-    pub fn step(&self, from: i32, input: char) -> Option<i32> {
-        self.transitions.get(&(from, input)).copied()
+    /// Шаг по целой входной метке: одна строка метки читается за один переход.
+    pub fn step(&self, from: i32, input: &str) -> Option<i32> {
+        self.transitions.get(&(from, input.to_string())).copied()
     }
 }
 
@@ -152,7 +158,7 @@ impl MMr {
 #[derive(Debug, Default, Clone)]
 pub struct MooreBuilder {
     states: HashSet<i32>,
-    input_alphabet: HashSet<char>,
+    input_alphabet: HashSet<String>,
     output_alphabet: HashSet<String>,
     transitions: Vec<MooreTransition>,
     state_outputs: HashMap<i32, String>,
@@ -173,14 +179,14 @@ impl MooreBuilder {
         self
     }
 
-    pub fn input(mut self, symbol: char) -> Self {
-        self.input_alphabet.insert(symbol);
+    pub fn input(mut self, symbol: impl Into<String>) -> Self {
+        self.input_alphabet.insert(symbol.into());
         self
     }
 
-    pub fn inputs(mut self, symbols: &[char]) -> Self {
-        for &symbol in symbols {
-            self.input_alphabet.insert(symbol);
+    pub fn inputs(mut self, symbols: &[String]) -> Self {
+        for symbol in symbols {
+            self.input_alphabet.insert(symbol.clone());
         }
         self
     }
@@ -192,12 +198,13 @@ impl MooreBuilder {
         self
     }
 
-    pub fn transition(mut self, from: i32, input: char, to: i32) -> Self {
+    pub fn transition(mut self, from: i32, input: impl Into<String>, to: i32) -> Self {
         // `to` должен быть объявлен через state/set_initial, чтобы иметь output.
         // Добавляем в states, но выход валидируется в build/new.
         self.states.insert(from);
         self.states.insert(to);
-        self.input_alphabet.insert(input);
+        let input = input.into();
+        self.input_alphabet.insert(input.clone());
         self.transitions.push(MooreTransition::new(from, input, to));
         self
     }

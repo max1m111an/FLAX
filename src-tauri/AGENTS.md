@@ -12,12 +12,14 @@
 Бэкенд отвечает за:
 - хранение автоматов в памяти (`AutomatonStore`);
 - редактирование состояний и переходов;
-- моделирование работы автоматов (КА / НКА с eps-переходами, машина Мили);
+- моделирование работы автоматов (КА / НКА с eps-переходами, машины Мили и Мура);
 - генерацию тестовых входных цепочек;
 - импорт/экспорт в формате JFLAP XML (`.jff`).
 
-Поддерживаемые типы автоматов: `FA` (конечный автомат), `MEALY` (машина Мили).
-Зарезервированы (закомментированы в `AutomatonType`): `MOORE`, `PDA`, `TURING`.
+Поддерживаемые типы автоматов: `FA` (конечный автомат), `MEALY` (машина Мили),
+`MOORE` (машина Мура: редактирование entries и команд). Зарезервированы (`PDA`, `TURING`
+в `AutomatonType` закомментированы). Метки переходов во всех типах — целые строки,
+читаемые за один шаг; `EPSILON = "$"` не входит во входной алфавит.
 
 ## 2. Границы рабочей области (ОБЯЗАТЕЛЬНО)
 
@@ -80,12 +82,17 @@ src-tauri/
     │   ├── api.rs            # Tauri-команды fa_* и общие хелперы редактирования
     │   ├── tests.rs
     │   └── jff/{mod.rs, tests.rs}   # to_jff / parse_automaton для FA
-    └── mealy/                # машины Мили
+    ├── mealy/                # машины Мили
+    │   ├── mod.rs
+    │   ├── types.rs          # MMl, MealyTransition, MealyBuilder
+    │   ├── api.rs            # Tauri-команды mealy_* и чистые хелперы
+    │   ├── tests.rs
+    │   └── jff/{mod.rs, tests.rs}   # to_jff / parse_automaton для Mealy
+    └── moore/                # машины Мура
         ├── mod.rs
-        ├── types.rs          # MM, MealyTransition, MealyBuilder
-        ├── api.rs            # Tauri-команды mealy_* и чистые хелперы
-        ├── tests.rs
-        └── jff/{mod.rs, tests.rs}   # to_jff / parse_automaton для Mealy
+        ├── types.rs          # MMr, MooreTransition, MooreBuilder
+        ├── api.rs            # Tauri-команды moore_* и чистые хелперы
+        └── tests.rs
 ```
 
 ## 5. Модули
@@ -95,7 +102,7 @@ src-tauri/
 состояние `AutomatonStore` через `.manage(...)` и один общий обработчик IPC-команд
 `crate::api::handler`. Списка команд в `lib.rs` больше нет: **каждая новая
 `#[tauri::command]` добавляется в `handler` своего домена** (`core/api.rs`, `fa/api.rs`,
-`mealy/api.rs`), а не сюда.
+`mealy/api.rs`, `moore/api.rs`), а не сюда.
 
 ### 5.2. `core` — общий доменный слой
 Не зависит от конкретного типа автомата (кроме диспетчеров `parse_jff` и `save_automaton`).
@@ -107,7 +114,7 @@ src-tauri/
   - `MAX_ID = 10_000_000`; `generate_id(used: &HashSet<i32>) -> i32` — случайный уникальный id в `1..=MAX_ID`;
   - команды `load_file`, `save_file`; `handler` регистрирует их в диспетчере `api`;
   - `load_via_file_with(store, path, default_name, parse)` — чтение файла + делегированный разбор + регистрация в store (имя = имя файла без расширения);
-  - `save_automaton(entry, path)` — выбор сериализатора по `automatonType` (`fa::jff::to_jff` / `mealy::jff::to_jff`);
+  - `save_automaton(entry, path)` — выбор сериализатора по `automatonType` (`fa::jff::to_jff` / `mealy::jff::to_jff`; для `MOORE` — заглушка с ошибкой);
   - `save_file_with(path, content)` — запись файла и формирование `StatusResult`;
   - `multi_run_automaton(data, inputs, build, run_line)` — общий драйвер пакетного прогона: строит автомат один раз, прогоняет все строки с сохранением порядка.
 - **`core::jff`** — общая логика JFLAP XML:
@@ -146,8 +153,8 @@ src-tauri/
 Детерминированный преобразователь: выход привязан к переходу; нет финальных состояний
 и eps-переходов; для каждой пары `(state, input)` — не более одного перехода.
 При нескольких совпадениях входа выбирается самая длинная метка.
-- **`mealy::types`** — `MM`, `MealyTransition`, `MealyBuilder` (раздел 6).
-  Методы `MM`: `new`, `builder`, `states`, `input_alphabet`, `output_alphabet`,
+- **`mealy::types`** — `MMl`, `MealyTransition`, `MealyBuilder` (раздел 6).
+  Методы `MMl`: `new`, `builder`, `states`, `input_alphabet`, `output_alphabet`,
   `initial_state`, `transitions`, `step(from, input: &str) -> Option<(i32, String)>`
   (точный поиск по целой метке), `step_at` (поиск самой длинной метки с позиции),
   `run(input) -> (Vec<MealyRunStep>, String)` (читает и выдаёт метки целиком,
@@ -163,18 +170,30 @@ src-tauri/
 - **`mealy::jff`** — `to_jff` (`<type>mealy</type>`, целый вход в `<read>`, целый выход в `<transout>`,
   `<final/>` не пишется), `parse_automaton`.
 
+### 5.4.1. `moore` — машины Мура
+Детерминированный преобразователь: выход принадлежит состоянию (`StateData.output`),
+переход задаётся парой `(from, input)` с целой строковой меткой; eps запрещён.
+- **`moore::types`** — `MMr`, `MooreTransition`, `MooreBuilder`: `MMr::new`, `builder`,
+  `states`, `input_alphabet`, `output_alphabet`, `state_outputs`, `initial_state`,
+  `output_of`, `step(from, input: &str) -> Option<i32>` (поиск по целой метке).
+- **`moore::api`** — Tauri-команды `moore_*` (раздел 7.4) и чистые хелперы
+  `create_new_moore`, `add_moore_transition`, `update_moore_transition`. Валидация меток
+  (непустая строка, запрет `$`) выполняется до мутации, как в `mealy::api`. Состояния
+  редактируются через общие хелперы `fa::api`. JFF и генерация входов для `MOORE`
+  пока не реализованы (`core::api` возвращает ошибку).
+
 ### 5.5. `api` — маршрутизация IPC-команд
 - **`api::route`** — чистая функция выбора домена по имени команды: `fa_*` → `Fa`,
-  `mealy_*` → `Mealy`, остальные → `Core`. Префикс включает подчёркивание, поэтому
-  частичные совпадения (`faq`, `mealy`) к доменам не относятся.
+  `mealy_*` → `Mealy`, `moore_*` → `Moore`, остальные → `Core`. Префикс включает
+  подчёркивание, поэтому частичные совпадения (`faq`, `mealy`) к доменам не относятся.
 - **`api::handler`** — единственный обработчик, передаваемый в `.invoke_handler`:
   читает имя команды через `invoke.message.command()` и передаёт вызов в
-  `core::api::handler`, `fa::api::handler` или `mealy::api::handler`.
+  `core::api::handler`, `fa::api::handler`, `mealy::api::handler` или `moore::api::handler`.
 - Каждый домен объявляет свой `handler` с `generate_handler![...]` только из своих
   команд; `lib.rs` список команд не содержит. Возвращённое макросом замыкание
   явно приводится к `fn(tauri::ipc::Invoke) -> bool` — иначе Rust не выводит тип.
 - `tauri::ipc::Invoke` помечен Tauri как нестабильный; все обращения к нему
-  изолированы в `src/api/` и трёх `handler`-функциях. При обновлении Tauri
+  изолированы в `src/api/` и четырёх `handler`-функциях. При обновлении Tauri
   проверять эти места первыми.
 
 ## 6. Структуры данных
@@ -184,9 +203,9 @@ src-tauri/
 
 | Структура | Поля |
 |---|---|
-| `StateData` | `id: i32`, `label: String`, `x: f32`, `y: f32`, `isInitial: bool`, `isFinal: Option<bool>` (не сериализуется при `None`; у Мили всегда `None`) |
-| `TransitionData` | `id: i32`, `from: i32`, `to: i32`, `symbol: String` (`"$"` = eps), `output: Option<String>` (только у Мили) |
-| `AutomatonType` (enum) | `FA` (default), `MEALY` |
+| `StateData` | `id: i32`, `label: String`, `x: f32`, `y: f32`, `isInitial: bool`, `isFinal: Option<bool>` (не сериализуется при `None`; у Мили и Мура всегда `None`), `output: Option<String>` (выход состояния у Мура, не сериализуется при `None`) |
+| `TransitionData` | `id: i32`, `from: i32`, `to: i32`, `symbol: String` (целая метка, `"$"` = eps), `output: Option<String>` (только у Мили) |
+| `AutomatonType` (enum) | `FA` (default), `MEALY`, `MOORE` |
 | `AutomatonData` | `id: i32`, `name: String`, `automatonType: AutomatonType`, `states: Vec<StateData>`, `transitions: Vec<TransitionData>`; метод `get_alphabet()` |
 | `RunStep` | `from`, `symbol: String`, `to` |
 | `Trace` | `steps: Vec<RunStep>`, `isFinal: bool` |
@@ -236,8 +255,10 @@ src-tauri/
 
 ### 6.4. Модели вычислений
 - `FA { states: HashSet<i32>, alphabet: HashSet<String>, transitions: HashMap<(i32, String), HashSet<i32>>, initial_state: i32, final_states: HashSet<i32> }` — поля приватные, создание через `FABuilder` (`state(s)`, `symbol(s)`, `transition`, `epsilon`, `set_initial`, `set_final`, `final_states`, `build() -> Result<FA, String>`).
-- `MM { states, input_alphabet, output_alphabet, transitions: HashMap<(i32, String), (i32, String)>, initial_state }` — поля приватные, создание через `MealyBuilder` (`state(s)`, `input(s)`, `output(s)`, `set_initial`, `transition(from, input, to, output)`, `build()`).
+- `MMl { states, input_alphabet, output_alphabet, transitions: HashMap<(i32, String), (i32, String)>, initial_state }` — поля приватные, создание через `MealyBuilder` (`state(s)`, `input(s)`, `output(s)`, `set_initial`, `transition(from, input, to, output)`, `build()`).
 - `MealyTransition { from, input, to, output }`.
+- `MMr { states, input_alphabet, output_alphabet, transitions: HashMap<(i32, String), i32>, state_outputs: HashMap<i32, String>, initial_state }` — поля приватные, создание через `MooreBuilder` (`state(state, output)`, `input(s)`, `set_initial(state, output)`, `transition(from, input, to)`, `build()`); шаг читает целую метку.
+- `MooreTransition { from, input: String, to }`.
 - Трейты `Automaton` (`accepts`, `states`, `initial_state`, `final_states`, `alphabet`, `is_accepting`) и `NondeterministicAutomaton` (`next_states`, `epsilon_closure`).
 
 ### 6.5. JFF (`core::jff::types`)
@@ -287,21 +308,31 @@ snake_case-аргументы Rust в **camelCase на стороне JS** (`aut
 | `mealy_generate_inputs` | `automaton_id` | `GenerateInputsResult` | Тестовые входы для Multiple Run (`generate_test_inputs_deterministic(50, 15)`), включая `$` и входы вне алфавита |
 | `mealy_remove_automaton` | `automaton_id` | `StatusResult` | Удаление автомата |
 
+### 7.4. Машины Мура (`moore::api`)
+| Команда | Аргументы | Ответ | Описание |
+|---|---|---|---|
+| `moore_create_new` | `name: Option<String>` | `AutomatonData` | Новая машина (имя «Мура»), `automatonType = MOORE`, `isFinal = None`, выход начального состояния `0` |
+| `moore_add_transition` | `automaton_id`, `from`, `to`, `input: String` | Список с созданным переходом | Вход — целая метка. Пустая метка, `$`, неизвестное состояние и дубликат `(from, input)` отклоняются; `output` у перехода `None` |
+| `moore_update_transition` | `automaton_id`, `transition_id`, `input: Option<String>` | Список с обновлённым переходом | Меняется только переданная метка; правила валидации сохраняются |
+| `moore_remove_transition` | `automaton_id`, `transitions_id: Vec<i32>` | `StatusResult` | Удаление переходов по списку id |
+| `moore_remove_automaton` | `automaton_id` | `StatusResult` | Удаление автомата из store |
+
 ## 8. Формат JFLAP (`.jff`)
-- Корень `<structure>`, тип в `<type>` (`fa`, `mealy`); далее `<automaton>` с `<state id name>`
+- Корень `<structure>`, тип в `<type>` (`fa`, `mealy`; для `MOORE` импорт/экспорт пока не реализован); далее `<automaton>` с `<state id name>`
   (`<x>`, `<y>`, `<initial/>`, `<final/>`) и `<transition>` (`<from>`, `<to>`, `<read>`, для Мили `<transout>`).
 - FA: пустой/отсутствующий `<read>` ⇔ eps (`$`). Непустой текст читается одной меткой.
 - Мили: `<read>` и `<transout>` обязательны и содержат целые метки. `<final/>` не пишется.
 - Для новых типов: добавить ветку в `core::jff::parse_jff` и в `core::api::save_automaton`, создать модуль `<type>/jff`.
 
 ## 9. Соглашения и инварианты
-- `EPSILON = "$"` — никогда не входит во входной алфавит. Переход FA по `$` сохраняет позицию; машина Мили таких переходов не исполняет.
+- `EPSILON = "$"` — никогда не входит во входной алфавит. Переход FA по `$` сохраняет позицию; машины Мили и Мура таких переходов не допускают.
+- Метка перехода — целая непустая строка (FA, Мили, Мура): один шаг читает/выдаёт метку целиком, длина шага во входе считается в символах Unicode. Выход машин Мили и метки состояний Мура тоже строки.
 - Сообщения пользователю (`message`) — на русском; комментарии — на русском в шапке функции (см. раздел 10, п. 6).
 - Команды не паникуют на пользовательском вводе: ошибки возвращаются через `status`/`message`.
 - Валидация выполняется до мутации данных.
-- Чистую логику выносить в `pub(crate)`-функции без `State`, чтобы тестировать без Tauri. Общий CRUD состояния/переходов живёт в `fa::api`; `mealy` переиспользует его и оставляет у себя только специфичную валидацию.
+- Чистую логику выносить в `pub(crate)`-функции без `State`, чтобы тестировать без Tauri. Общий CRUD состояния/переходов живёт в `fa::api`; `mealy` и `moore` переиспользуют его и оставляют у себя только специфичную валидацию меток.
 - Тесты живут в `tests.rs` рядом с модулем (`#[cfg(test)] mod tests;`). Любое изменение логики сопровождается тестами; перед завершением — `cargo test`, `cargo clippy`, `cargo fmt`.
-- Команды регистрируются в `handler` своего домена (`core/api.rs` — `load_file`, `save_file`; `fa/api.rs` — `fa_*`; `mealy/api.rs` — `mealy_*`); `api::route` направляет вызов по префиксу. Общие команды не должны начинаться с `fa_`/`mealy_`.
+- Команды регистрируются в `handler` своего домена (`core/api.rs` — `load_file`, `save_file`; `fa/api.rs` — `fa_*`; `mealy/api.rs` — `mealy_*`; `moore/api.rs` — `moore_*`); `api::route` направляет вызов по префиксу. Общие команды не должны начинаться с `fa_`/`mealy_`/`moore_`.
 - Добавление нового типа автомата: вариант в `AutomatonType` → модуль `src/<type>/{mod,types,api,jff,tests}.rs` → `mod` в `lib.rs` → `handler` домена + ветка в `api::route` → ветки в `parse_jff`/`save_automaton` → обновление фронтенда (только упомянуть!).
 - **Известная ловушка:** `fa::api::data_to_fa` вызывает `state.isFinal.unwrap()`; состояние КА с `isFinal = None` (например, `fa_add_state` без `is_final`) приведёт к панике при прогоне.
 
@@ -309,7 +340,7 @@ snake_case-аргументы Rust в **camelCase на стороне JS** (`aut
 
 1. Изменять только файлы в `src-tauri/`. Необходимые изменения вне этой директории — **только описывать** (путь, суть изменения), не выполняя их.
 2. Не ломать контракт с фронтендом (имена команд, аргументов, полей DTO, коды статусов) без явного указания; при изменении контракта — перечислить, что нужно поправить в `../src/api/*.ts`.
-3. Новые команды регистрировать в `handler` соответствующего модуля (`core/api.rs`, `fa/api.rs`, `mealy/api.rs`), а не в `lib.rs`; единая точка входа — `crate::api::handler`.
+3. Новые команды регистрировать в `handler` соответствующего модуля (`core/api.rs`, `fa/api.rs`, `mealy/api.rs`, `moore/api.rs`), а не в `lib.rs`; единая точка входа — `crate::api::handler`.
 4. После изменений прогонять `cargo test` и `cargo clippy`.
 5. **Обозначение eps.** Во всех местах в коде (комментарии, doc-комментарии, сообщения
    `message`, имена новых переменных, функций и тестов) вместо латинского `epsilon`
@@ -324,7 +355,7 @@ snake_case-аргументы Rust в **camelCase на стороне JS** (`aut
    десериализуется serde и уходит в `invoke` или приходит из него), именуются в
    стиле camelCase: `isInitial`, `automatonType`, `correctSymbols`. Как и в текущем
    коде, поле называется в camelCase прямо в Rust, а над структурой ставится
-   `#[allow(non_snake_case)]`. Внутренние структуры (`FA`, `MM`, билдеры) остаются в
+   `#[allow(non_snake_case)]`. Внутренние структуры (`FA`, `MMl`, `MMr`, билдеры) остаются в
    snake_case. Аргументы Tauri-команд пишутся в snake_case: Tauri сам переводит их в
    camelCase на стороне JS.
 8. **Актуализация этого файла обязательна.** Если ИИ-агент что-либо изменяет в проекте

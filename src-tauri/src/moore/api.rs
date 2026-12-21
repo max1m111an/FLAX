@@ -4,7 +4,7 @@ use tauri::State;
 
 use crate::core::api::generate_id;
 use crate::core::automaton::AutomatonStore;
-use crate::core::types::{AutomatonData, AutomatonType, Response, TransitionData};
+use crate::core::types::{AutomatonData, AutomatonType, Response, TransitionData, check_label};
 use crate::fa::api::{apply_to_entry, create_new_fa, remove_transitions};
 use crate::fa::types::EPSILON;
 
@@ -19,24 +19,19 @@ pub(crate) fn create_new_moore(state: &AutomatonStore, name: Option<String>) -> 
         .modify(created.id, |entry| {
             entry.automatonType = AutomatonType::MOORE;
             entry.states[0].isFinal = None;
-            entry.states[0].output = Some(EPSILON.to_string());
+            entry.states[0].output = Some("0".to_string());
             entry.clone()
         })
         .unwrap_or(created)
 }
 
-fn parse_input_symbol(input: &str) -> Result<char, String> {
-    let mut chars = input.chars();
-    match (chars.next(), chars.next()) {
-        (Some(c), None) => {
-            if c == EPSILON {
-                Err("Машина Мура не поддерживает eps-переходы".to_string())
-            } else {
-                Ok(c)
-            }
-        }
-        _ => Err(format!("Входной символ '{}' должен быть одним символом", input)),
+/// Проверяет входную метку перехода: она непустая, читается целиком и не является eps.
+fn parse_input_label(input: &str) -> Result<String, String> {
+    let label = check_label(input, "Входная метка перехода")?;
+    if label == EPSILON {
+        return Err("Машина Мура не поддерживает eps-переходы".to_string());
     }
+    Ok(label)
 }
 
 /// Добавляет в запись один переход машины Мура `from --input--> to`.
@@ -57,7 +52,7 @@ pub(crate) fn add_moore_transition(
         return Err(format!("Состояние {} не существует", to));
     }
 
-    let symbol = parse_input_symbol(input)?;
+    let symbol = parse_input_label(input)?;
 
     if entry
         .transitions
@@ -101,7 +96,7 @@ pub(crate) fn update_moore_transition(
     let mut updated = entry.transitions[idx].clone();
 
     if let Some(symbol) = input {
-        updated.symbol = parse_input_symbol(&symbol)?;
+        updated.symbol = parse_input_label(&symbol)?;
     }
     updated.output = None;
 

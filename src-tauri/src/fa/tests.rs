@@ -2239,6 +2239,7 @@ fn whole_label_entry() -> AutomatonData {
                 y: 0.0,
                 isInitial: true,
                 isFinal: Some(false),
+                output: None,
             },
             StateData {
                 id: 1,
@@ -2247,6 +2248,7 @@ fn whole_label_entry() -> AutomatonData {
                 y: 0.0,
                 isInitial: false,
                 isFinal: Some(true),
+                output: None,
             },
         ],
         transitions: vec![TransitionData {
