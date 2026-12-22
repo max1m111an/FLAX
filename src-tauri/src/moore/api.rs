@@ -19,7 +19,7 @@ pub(crate) fn create_new_moore(state: &AutomatonStore, name: Option<String>) -> 
         .modify(created.id, |entry| {
             entry.automatonType = AutomatonType::MOORE;
             entry.states[0].isFinal = None;
-            entry.states[0].output = Some("0".to_string());
+            entry.states[0].output = Some(EPSILON.to_string());
             entry.clone()
         })
         .unwrap_or(created)

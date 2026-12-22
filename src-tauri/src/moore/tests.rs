@@ -5,6 +5,7 @@ use std::collections::{HashMap, HashSet};
 use crate::core::automaton::AutomatonStore;
 use crate::core::types::{AutomatonData, AutomatonType, StateData};
 use crate::fa::api::remove_transitions;
+use crate::fa::types::EPSILON;
 use crate::moore::api::{
     add_moore_transition, create_new_moore, update_moore_transition,
 };
@@ -103,7 +104,7 @@ fn create_new_returns_ok_with_single_initial_state() {
     assert_eq!(automaton.states[0].label, "q0");
     assert!(automaton.states[0].isInitial);
     assert!(automaton.states[0].isFinal.is_none());
-    assert_eq!(automaton.states[0].output.as_deref(), Some("0"));
+    assert_eq!(automaton.states[0].output.as_deref(), Some(EPSILON));
     assert!(automaton.transitions.is_empty());
 }
 
