@@ -59,7 +59,7 @@ pub(crate) fn add_mealy_transition(
         .any(|t| t.from == from && t.symbol == input)
     {
         return Err(format!(
-            "Переход из {} по входу '{}' уже существует",
+            "Переход из q{} по входу '{}' уже существует",
             from, input
         ));
     }
@@ -114,7 +114,7 @@ pub(crate) fn update_mealy_transition(
         .any(|t| t.id != transition_id && t.from == updated.from && t.symbol == updated.symbol)
     {
         return Err(format!(
-            "Переход из {} по входу '{}' уже существует",
+            "Переход из q{} по входу '{}' уже существует",
             updated.from, updated.symbol
         ));
     }
@@ -123,14 +123,14 @@ pub(crate) fn update_mealy_transition(
     Ok(updated)
 }
 
-/// Строит [`MM`](crate::mealy::types::MM) из сохранённых DTO, аналогично
+/// Строит [`MMl`](crate::mealy::types::MMl) из сохранённых DTO, аналогично
 /// `data_to_fa` в модуле `fa`. Переходы, ссылающиеся на отсутствующие состояния,
 /// игнорируются (осиротевшие ID). Переход без выходного символа или с символом
 /// eps делает автомат некорректным.
 pub(crate) fn data_to_mm(
     states: &[StateData],
     transitions: &[TransitionData],
-) -> Result<crate::mealy::types::MM, String> {
+) -> Result<crate::mealy::types::MMl, String> {
     let mut builder = MealyBuilder::new();
 
     let mut has_initial = false;
@@ -218,7 +218,7 @@ pub fn mealy_create_new(state: State<'_, AutomatonStore>, name: Option<String>) 
 }
 
 /// Добавляет состояние в машину Мили через общий хелпер `fa`. Состояния в
-/// хранилище общие для FA и MM; `is_final` у Мили всегда `None`.
+/// хранилище общие для FA и MMl; `is_final` у Мили всегда `None`.
 #[tauri::command]
 pub fn mealy_add_state(
     state: State<'_, AutomatonStore>,
@@ -341,7 +341,7 @@ pub fn mealy_generate_inputs(
 }
 
 /// Удаляет машину Мили из хранилища. Делегирует в `core::api::remove_automaton`:
-/// хранилище общее для FA и MM.
+/// хранилище общее для FA и MMl.
 #[tauri::command]
 pub fn mealy_remove_automaton(
     state: State<'_, AutomatonStore>,

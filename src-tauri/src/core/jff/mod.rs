@@ -214,6 +214,7 @@ pub fn parse_states(automaton: Node) -> Result<Vec<StateData>, String> {
             y,
             isInitial: is_initial,
             isFinal: Some(is_final),
+            output: None,
         });
     }
 

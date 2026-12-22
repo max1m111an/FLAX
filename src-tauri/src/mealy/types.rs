@@ -38,7 +38,7 @@ impl MealyTransition {
 /// Машина Мили. Поля приватные; используйте методы доступа или `MealyBuilder`.
 #[allow(dead_code)]
 #[derive(Debug, Clone)]
-pub struct MM {
+pub struct MMl {
     states: HashSet<i32>,
     input_alphabet: HashSet<String>,
     output_alphabet: HashSet<String>,
@@ -49,7 +49,7 @@ pub struct MM {
 }
 
 #[allow(dead_code)]
-impl MM {
+impl MMl {
     /// Проверяет данные и строит машину. `transitions` принимается списком, чтобы
     /// конфликтующие пары `(from, input)` выдавались как ошибка, а не молча
     /// перезаписывались через `HashMap::insert`.
@@ -104,7 +104,7 @@ impl MM {
             }
         }
 
-        Ok(MM {
+        Ok(MMl {
             states,
             input_alphabet,
             output_alphabet,
@@ -199,7 +199,7 @@ impl MM {
     }
 }
 
-/// Fluent-билдер для [`MM`], аналог `FABuilder`.
+/// Fluent-билдер для [`MMl`], аналог `FABuilder`.
 ///
 /// `transition` автоматически регистрирует свои состояния и символы, поэтому
 /// машину можно описать только начальным состоянием и переходами.
@@ -271,9 +271,9 @@ impl MealyBuilder {
         self
     }
 
-    pub fn build(self) -> Result<MM, String> {
+    pub fn build(self) -> Result<MMl, String> {
         let initial_state = self.initial_state.ok_or("Не указано начальное состояние")?;
-        MM::new(
+        MMl::new(
             self.states,
             self.input_alphabet,
             self.output_alphabet,

@@ -17,6 +17,7 @@ fn mealy_data() -> AutomatonData {
                 y: 200.0,
                 isInitial: true,
                 isFinal: None,
+                output: None,
             },
             StateData {
                 id: 1,
@@ -25,6 +26,7 @@ fn mealy_data() -> AutomatonData {
                 y: 200.0,
                 isInitial: false,
                 isFinal: None,
+                output: None,
             },
         ],
         transitions: vec![

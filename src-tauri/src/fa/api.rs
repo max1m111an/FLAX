@@ -53,6 +53,7 @@ pub(crate) fn add_state(
         y: y.unwrap_or(200.0),
         isInitial: is_initial.unwrap_or(false),
         isFinal: Some(is_final.unwrap_or(false)),
+        output: None,
     };
 
     entry.states.push(created.clone());

@@ -2,6 +2,7 @@ mod api;
 mod core;
 mod fa;
 mod mealy;
+mod moore;
 
 use crate::core::automaton::AutomatonStore;
 

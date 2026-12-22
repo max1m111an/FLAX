@@ -53,7 +53,7 @@ export const TABLE_CONFIGS: AutomatonConfigs = {
         inlinePlaceholder: "123 4 abc d",
         editorPlaceholder: "123 4 abc d",
         editorHint: "Пары через пробел: вход выход. eps запрещён.",
-        formatTransition: (t, outputSeparator = "⭢") => `${t.symbol}${outputSeparator}${t.output}`,
+        formatTransition: (t, outputSeparator = " / ") => `${t.symbol}${outputSeparator}${t.output}`,
         toEditorEntries: (transitions) =>
             transitions.map((t) => ({ symbol: t.symbol, output: t.output })),
         serializeTransitionsForEditor: (transitions) =>

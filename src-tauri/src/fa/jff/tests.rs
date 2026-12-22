@@ -69,6 +69,7 @@ fn even_a_data() -> AutomatonData {
                 y: 136.0,
                 isInitial: true,
                 isFinal: Some(true),
+                output: None,
             },
             StateData {
                 id: 1,
@@ -77,6 +78,7 @@ fn even_a_data() -> AutomatonData {
                 y: 147.0,
                 isInitial: false,
                 isFinal: Some(false),
+                output: None,
             },
         ],
         transitions: vec![

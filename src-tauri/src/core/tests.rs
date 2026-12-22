@@ -76,6 +76,7 @@ fn modify_modifies_automaton() {
             y: 300.0,
             isInitial: false,
             isFinal: Some(true),
+            output: None,
         });
     });
 
@@ -184,6 +185,7 @@ fn modify_does_not_lose_concurrent_updates() {
                         y: 0.0,
                         isInitial: false,
                         isFinal: Some(false),
+                        output: None,
                     });
                 });
             })
@@ -243,6 +245,7 @@ fn create_and_modify_full_workflow() {
             y: 200.0,
             isInitial: false,
             isFinal: Some(true),
+            output: None,
         });
     });
     let fetched = store.get(1).unwrap();
@@ -577,6 +580,7 @@ fn mealy_state(id: i32, is_initial: bool) -> StateData {
         y: 0.0,
         isInitial: is_initial,
         isFinal: None,
+        output: None,
     }
 }
 

@@ -54,6 +54,9 @@ pub struct StateData {
     pub isInitial: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub isFinal: Option<bool>,
+    /// Выходной символ для машины Мура
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -71,7 +74,7 @@ pub struct TransitionData {
 pub enum AutomatonType {
     FA,
     MEALY,
-    //MOORE,
+    MOORE,
     //PDA,
     //TURING,
 }

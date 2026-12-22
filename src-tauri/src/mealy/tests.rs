@@ -9,7 +9,7 @@ use crate::mealy::api::{
     add_mealy_transition, create_new_mealy, data_to_mm, multi_run_mealy, run_mealy,
     update_mealy_transition,
 };
-use crate::mealy::types::{MM, MealyTransition};
+use crate::mealy::types::{MMl, MealyTransition};
 
 fn mealy_entry() -> AutomatonData {
     AutomatonData {
@@ -24,6 +24,7 @@ fn mealy_entry() -> AutomatonData {
                 y: 0.0,
                 isInitial: true,
                 isFinal: None,
+                output: None,
             },
             StateData {
                 id: 1,
@@ -32,6 +33,7 @@ fn mealy_entry() -> AutomatonData {
                 y: 0.0,
                 isInitial: false,
                 isFinal: None,
+                output: None,
             },
         ],
         transitions: vec![],
@@ -48,21 +50,21 @@ fn run_entry() -> AutomatonData {
 
 #[test]
 fn builder_creates_valid_mm() {
-    let mm = MM::builder()
+    let mml = MMl::builder()
         .state(0)
         .state(1)
         .set_initial(0)
         .transition(0, "a".to_string(), 1, "0".to_string())
         .build();
-    assert!(mm.is_ok());
-    let mm = mm.unwrap();
-    assert_eq!(mm.states().len(), 2);
-    assert_eq!(mm.initial_state(), 0);
+    assert!(mml.is_ok());
+    let mml = mml.unwrap();
+    assert_eq!(mml.states().len(), 2);
+    assert_eq!(mml.initial_state(), 0);
 }
 
 #[test]
 fn builder_fails_without_initial() {
-    let result = MM::builder()
+    let result = MMl::builder()
         .state(0)
         .transition(0, "a".to_string(), 1, "0".to_string())
         .build();
@@ -71,35 +73,35 @@ fn builder_fails_without_initial() {
 
 #[test]
 fn builder_registers_input_output_and_states() {
-    let mm = MM::builder()
+    let mml = MMl::builder()
         .set_initial(0)
         .transition(0, "a".to_string(), 1, "1".to_string())
         .build()
         .unwrap();
 
-    assert!(mm.input_alphabet().contains("a"));
-    assert!(mm.output_alphabet().contains("1"));
-    assert!(mm.states().contains(&0));
-    assert!(mm.states().contains(&1));
+    assert!(mml.input_alphabet().contains("a"));
+    assert!(mml.output_alphabet().contains("1"));
+    assert!(mml.states().contains(&0));
+    assert!(mml.states().contains(&1));
 }
 
 #[test]
 fn builder_accepts_explicit_alphabets() {
-    let mm = MM::builder()
+    let mml = MMl::builder()
         .inputs(&["a".to_string(), "b".to_string()])
         .outputs(&["0".to_string(), "1".to_string()])
         .set_initial(0)
         .build()
         .unwrap();
 
-    assert_eq!(mm.input_alphabet().len(), 2);
-    assert_eq!(mm.output_alphabet().len(), 2);
-    assert_eq!(mm.transitions().len(), 0);
+    assert_eq!(mml.input_alphabet().len(), 2);
+    assert_eq!(mml.output_alphabet().len(), 2);
+    assert_eq!(mml.transitions().len(), 0);
 }
 
 #[test]
 fn new_fails_when_initial_missing() {
-    let result = MM::new(
+    let result = MMl::new(
         HashSet::from([0]),
         HashSet::from(["a".to_string()]),
         HashSet::from(["0".to_string()]),
@@ -115,7 +117,7 @@ fn new_fails_on_unknown_transition_state() {
     let inputs = HashSet::from(["a".to_string()]);
     let outputs = HashSet::from(["0".to_string()]);
 
-    let bad_from = MM::new(
+    let bad_from = MMl::new(
         states.clone(),
         inputs.clone(),
         outputs.clone(),
@@ -129,7 +131,7 @@ fn new_fails_on_unknown_transition_state() {
     );
     assert!(bad_from.is_err());
 
-    let bad_to = MM::new(
+    let bad_to = MMl::new(
         states,
         inputs,
         outputs,
@@ -146,7 +148,7 @@ fn new_fails_on_unknown_transition_state() {
 
 #[test]
 fn new_fails_on_input_outside_alphabet() {
-    let result = MM::new(
+    let result = MMl::new(
         HashSet::from([0, 1]),
         HashSet::from(["a".to_string()]),
         HashSet::from(["0".to_string()]),
@@ -158,7 +160,7 @@ fn new_fails_on_input_outside_alphabet() {
 
 #[test]
 fn new_fails_on_output_outside_alphabet() {
-    let result = MM::new(
+    let result = MMl::new(
         HashSet::from([0, 1]),
         HashSet::from(["a".to_string()]),
         HashSet::from(["0".to_string()]),
@@ -170,7 +172,7 @@ fn new_fails_on_output_outside_alphabet() {
 
 #[test]
 fn new_fails_on_conflicting_state_input_pair() {
-    let result = MM::new(
+    let result = MMl::new(
         HashSet::from([0, 1]),
         HashSet::from(["a".to_string()]),
         HashSet::from(["0".to_string(), "1".to_string()]),
@@ -185,17 +187,17 @@ fn new_fails_on_conflicting_state_input_pair() {
 
 #[test]
 fn step_returns_target_and_output() {
-    let mm = MM::builder()
+    let mml = MMl::builder()
         .set_initial(0)
         .transition(0, "a".to_string(), 1, "1".to_string())
         .transition(1, "b".to_string(), 0, "0".to_string())
         .build()
         .unwrap();
 
-    assert_eq!(mm.step(0, "a"), Some((1, "1".to_string())));
-    assert_eq!(mm.step(1, "b"), Some((0, "0".to_string())));
-    assert_eq!(mm.step(0, "b"), None);
-    assert_eq!(mm.step(1, "a"), None);
+    assert_eq!(mml.step(0, "a"), Some((1, "1".to_string())));
+    assert_eq!(mml.step(1, "b"), Some((0, "0".to_string())));
+    assert_eq!(mml.step(0, "b"), None);
+    assert_eq!(mml.step(1, "a"), None);
 }
 
 #[test]
@@ -330,7 +332,7 @@ fn added_transitions_build_mm_with_outputs() {
     add_mealy_transition(&mut entry, 0, 1, "a".to_string(), "1".to_string()).expect("a");
     add_mealy_transition(&mut entry, 1, 0, "b".to_string(), "0".to_string()).expect("b");
 
-    let mut builder = MM::builder().set_initial(0);
+    let mut builder = MMl::builder().set_initial(0);
     for &s in entry.states.iter().map(|s| &s.id) {
         builder = builder.state(s);
     }
@@ -342,12 +344,12 @@ fn added_transitions_build_mm_with_outputs() {
             t.output.clone().expect("выход задан"),
         );
     }
-    let mm = builder
+    let mml = builder
         .build()
-        .expect("переходы Мили должны собираться в MM");
+        .expect("переходы Мили должны собираться в MMl");
 
-    assert_eq!(mm.step(0, "a"), Some((1, "1".to_string())));
-    assert_eq!(mm.step(1, "b"), Some((0, "0".to_string())));
+    assert_eq!(mml.step(0, "a"), Some((1, "1".to_string())));
+    assert_eq!(mml.step(1, "b"), Some((0, "0".to_string())));
 }
 
 #[test]
@@ -495,14 +497,14 @@ fn remove_transition_updates_derived_alphabet() {
 
 #[test]
 fn mm_run_produces_output_and_steps() {
-    let mm = MM::builder()
+    let mml = MMl::builder()
         .set_initial(0)
         .transition(0, "a".to_string(), 1, "1".to_string())
         .transition(1, "b".to_string(), 0, "0".to_string())
         .build()
         .unwrap();
 
-    let (steps, output) = mm.run(&["a".to_string(), "b".to_string()]);
+    let (steps, output) = mml.run(&["a".to_string(), "b".to_string()]);
 
     assert_eq!(output, "10");
     assert_eq!(
@@ -526,13 +528,13 @@ fn mm_run_produces_output_and_steps() {
 
 #[test]
 fn mm_run_stops_when_transition_missing() {
-    let mm = MM::builder()
+    let mml = MMl::builder()
         .set_initial(0)
         .transition(0, "a".to_string(), 1, "1".to_string())
         .build()
         .unwrap();
 
-    let (steps, output) = mm.run(&["a".to_string(), "c".to_string()]);
+    let (steps, output) = mml.run(&["a".to_string(), "c".to_string()]);
 
     assert_eq!(output, "1");
     assert_eq!(steps.len(), 1);
@@ -541,9 +543,9 @@ fn mm_run_stops_when_transition_missing() {
 
 #[test]
 fn mm_run_empty_input_emits_nothing() {
-    let mm = MM::builder().set_initial(0).build().unwrap();
+    let mml = MMl::builder().set_initial(0).build().unwrap();
 
-    let (steps, output) = mm.run(&[]);
+    let (steps, output) = mml.run(&[]);
 
     assert!(steps.is_empty());
     assert!(output.is_empty());
@@ -553,10 +555,10 @@ fn mm_run_empty_input_emits_nothing() {
 fn data_to_mm_builds_from_entry() {
     let entry = run_entry();
 
-    let mm = data_to_mm(&entry.states, &entry.transitions).expect("автомат должен собраться");
+    let mml = data_to_mm(&entry.states, &entry.transitions).expect("автомат должен собраться");
 
-    assert_eq!(mm.step(0, "a"), Some((1, "1".to_string())));
-    assert_eq!(mm.step(1, "b"), Some((0, "0".to_string())));
+    assert_eq!(mml.step(0, "a"), Some((1, "1".to_string())));
+    assert_eq!(mml.step(1, "b"), Some((0, "0".to_string())));
 }
 
 #[test]
@@ -580,9 +582,9 @@ fn data_to_mm_ignores_orphan_transitions() {
         output: Some("1".to_string()),
     });
 
-    let mm = data_to_mm(&entry.states, &entry.transitions).expect("осиротевший переход не мешает");
+    let mml = data_to_mm(&entry.states, &entry.transitions).expect("осиротевший переход не мешает");
 
-    assert!(mm.transitions().is_empty());
+    assert!(mml.transitions().is_empty());
 }
 
 #[test]
@@ -716,7 +718,7 @@ fn to_chars(text: &str) -> Vec<String> {
 
 #[test]
 fn step_at_prefers_the_longest_matching_label() {
-    let mm = MM::builder()
+    let mml = MMl::builder()
         .set_initial(0)
         .transition(0, "1".to_string(), 1, "x".to_string())
         .transition(0, "123".to_string(), 2, "y".to_string())
@@ -725,26 +727,26 @@ fn step_at_prefers_the_longest_matching_label() {
 
     let input = to_chars("1234");
     assert_eq!(
-        mm.step_at(0, &input, 0),
+        mml.step_at(0, &input, 0),
         Some(("123".to_string(), 2, "y".to_string(), 3))
     );
-    assert_eq!(mm.step_at(2, &input, 3), None);
+    assert_eq!(mml.step_at(2, &input, 3), None);
     assert_eq!(
-        mm.step_at(0, &to_chars("12"), 0),
+        mml.step_at(0, &to_chars("12"), 0),
         Some(("1".to_string(), 1, "x".to_string(), 1))
     );
 }
 
 #[test]
 fn whole_labels_are_read_and_emitted_in_one_step() {
-    let mm = MM::builder()
+    let mml = MMl::builder()
         .set_initial(0)
         .transition(0, "123".to_string(), 1, "ab".to_string())
         .transition(1, "4".to_string(), 0, "z".to_string())
         .build()
         .unwrap();
 
-    let (steps, output) = mm.run(&to_chars("1234"));
+    let (steps, output) = mml.run(&to_chars("1234"));
     assert_eq!(output, "abz");
     assert_eq!(
         steps,
@@ -764,7 +766,7 @@ fn whole_labels_are_read_and_emitted_in_one_step() {
         ]
     );
 
-    let (steps, output) = mm.run(&to_chars("1235"));
+    let (steps, output) = mml.run(&to_chars("1235"));
     assert_eq!(steps.len(), 1);
     assert_eq!(output, "ab");
 }
