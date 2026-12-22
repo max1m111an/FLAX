@@ -39,7 +39,7 @@
 |---|---|
 | Язык | Rust, `edition = "2024"` |
 | Crate | бинарь `flax`, библиотека `flax_lib` (`staticlib`, `cdylib`, `rlib`) |
-| Зависимости | `tauri 2`, `tauri-plugin-opener`, `tauri-plugin-dialog`, `tauri-plugin-fs`, `serde`/`serde_json`, `rand 0.8`, `roxmltree 0.21`, `http-serde 2` |
+| Зависимости | `tauri 2`, `tauri-plugin-opener`, `tauri-plugin-dialog`, `tauri-plugin-fs`, `serde`/`serde_json`, `rand 0.8`, `roxmltree 0.21` |
 | Конфиг | `tauri.conf.json` (окно 1024×768, dev URL `http://localhost:1420`, frontendDist `../dist`) |
 | Права | `capabilities/default.json` (core, opener, dialog, fs: чтение/запись текстовых файлов, запись в Desktop/Documents/Downloads) |
 
@@ -218,8 +218,8 @@ src-tauri/
 (`alphabet_from_transitions` — уникальные целые не-eps метки в порядке появления).
 
 ### 6.2. Ответы команд
-Во всех ответах `status` — HTTP-код (`tauri::http::StatusCode`, сериализуется числом
-через `http_serde::status_code`) и `message: String` (на русском).
+Во всех ответах `status` — HTTP-код (`u32`, например `200`, `400`, `404`) и
+`message: String` (на русском).
 
 | Ответ | Доп. поля |
 |---|---|
