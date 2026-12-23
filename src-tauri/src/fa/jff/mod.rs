@@ -10,6 +10,7 @@
 #[cfg(test)]
 mod tests;
 
+use crate::core::types::AutomatonType;
 use roxmltree::Node;
 
 use crate::core::jff::{
@@ -21,7 +22,7 @@ use crate::fa::types::EPSILON;
 
 pub fn to_jff(data: &AutomatonData) -> String {
     let mut s = document_header("fa");
-    write_states(&mut s, &data.states);
+    write_states(&mut s, &data.states, AutomatonType::FA);
     write_transitions_header(&mut s);
     for t in &data.transitions {
         let read = if t.symbol == EPSILON {
@@ -39,7 +40,7 @@ pub fn to_jff(data: &AutomatonData) -> String {
 /// `<structure>`. Вызывается диспетчером [`crate::core::jff::parse_jff`].
 pub(crate) fn parse_automaton(root: Node) -> Result<JffAutomaton, String> {
     let automaton = find_automaton(root)?;
-    let states = parse_states(automaton)?;
+    let states = parse_states(automaton, AutomatonType::FA)?;
 
     // Пустой или отсутствующий <read> — eps-переход; остальной текст целиком
     // становится меткой, которую переход прочитает за один шаг.

@@ -147,79 +147,15 @@ where
         .collect())
 }
 
-/// Инкапсулированная проверка существования автомата.
-/// При отсутствии возвращает переданную ошибку, чтобы команды могли
-/// пробрасывать её через `?`.
-///
-/// usage: `let entry = check_automaton(store, automaton_id, err_resp)?;`
-#[warn(dead_code)]
-pub(crate) fn check_automaton<T>(
-    store: &AutomatonStore,
-    automaton_id: i32,
-    err_resp: T,
-) -> Result<AutomatonData, T> {
-    store.get(automaton_id).ok_or(err_resp)
-}
-
-/// Проверка существования автомата с шаблоном ошибки [`Response`].
-#[warn(dead_code)]
+/// Возвращает запись автомата или ошибку 404 с его идентификатором.
 pub(crate) fn check_automaton_response(
     store: &AutomatonStore,
     automaton_id: i32,
 ) -> Result<AutomatonData, Response> {
-    check_automaton(
-        store,
-        automaton_id,
-        Response {
-            status: 404,
-            message: format!("Автомат с id {} не найден", automaton_id),
-        },
-    )
-}
-
-/// Проверка существования автомата для команды прогона КА.
-#[warn(dead_code)]
-pub(crate) fn check_automaton_run(
-    store: &AutomatonStore,
-    automaton_id: i32,
-) -> Result<AutomatonData, Response> {
-    check_automaton_response(store, automaton_id)
-}
-
-/// Проверка существования автомата для пакетного прогона КА.
-#[warn(dead_code)]
-pub(crate) fn check_automaton_multi_run(
-    store: &AutomatonStore,
-    automaton_id: i32,
-) -> Result<AutomatonData, Response> {
-    check_automaton_response(store, automaton_id)
-}
-
-/// Проверка существования автомата для прогона машины Мили.
-#[warn(dead_code)]
-pub(crate) fn check_automaton_mealy_run(
-    store: &AutomatonStore,
-    automaton_id: i32,
-) -> Result<AutomatonData, Response> {
-    check_automaton_response(store, automaton_id)
-}
-
-/// Проверка существования автомата для пакетного прогона машины Мили.
-#[warn(dead_code)]
-pub(crate) fn check_automaton_mealy_multi_run(
-    store: &AutomatonStore,
-    automaton_id: i32,
-) -> Result<AutomatonData, Response> {
-    check_automaton_response(store, automaton_id)
-}
-
-/// Проверка существования автомата для генерации входов.
-#[warn(dead_code)]
-pub(crate) fn check_automaton_generate_inputs(
-    store: &AutomatonStore,
-    automaton_id: i32,
-) -> Result<AutomatonData, Response> {
-    check_automaton_response(store, automaton_id)
+    store.get(automaton_id).ok_or_else(|| Response {
+        status: 404,
+        message: format!("Автомат с id {} не найден", automaton_id),
+    })
 }
 
 /// Символы вне входного алфавита для негативных тестов. Сначала цифры, затем
@@ -248,7 +184,7 @@ fn outside_alphabet_symbols(alphabet: &HashSet<String>) -> Vec<String> {
 /// графе переходов. Поиск в ширину гарантирует минимальную длину цикла.
 fn shortest_cycle(
     start: i32,
-    transitions: &HashMap<(i32, String), i32>,
+    transitions: &HashMap<(i32, &str), i32>,
     alphabet: &[String],
     depth: usize,
 ) -> Option<String> {
@@ -256,7 +192,7 @@ fn shortest_cycle(
     let mut visited: HashSet<i32> = HashSet::new();
 
     for ch in alphabet {
-        if let Some(&to) = transitions.get(&(start, ch.clone())) {
+        if let Some(&to) = transitions.get(&(start, ch.as_str())) {
             if to == start {
                 return Some(ch.clone());
             }
@@ -271,7 +207,7 @@ fn shortest_cycle(
             continue;
         }
         for ch in alphabet {
-            if let Some(&to) = transitions.get(&(state, ch.clone())) {
+            if let Some(&to) = transitions.get(&(state, ch.as_str())) {
                 if to == start {
                     let mut cycle = path;
                     cycle.push_str(ch);
@@ -317,26 +253,39 @@ fn generate_inputs_with_outputs(
         .ok_or_else(|| "Начальное состояние не задано".to_string())?
         .id;
     let alphabet = alphabet_from_transitions(&entry.transitions);
-    let alphabet_set: HashSet<String> = alphabet.iter().cloned().collect();
-    let state_ids: HashSet<i32> = entry.states.iter().map(|s| s.id).collect();
-
-    // Осиротевшие переходы и `$` игнорируются: это не корректные входы машины.
-    let mut transitions: HashMap<(i32, String), i32> = HashMap::new();
-    let mut output_transitions: HashMap<String, Vec<(i32, String)>> = HashMap::new();
-    for t in &entry.transitions {
-        if t.symbol == EPSILON || !state_ids.contains(&t.from) || !state_ids.contains(&t.to) {
-            continue;
-        }
-        transitions.insert((t.from, t.symbol.clone()), t.to);
-        if let Some(output) = &t.output {
-            output_transitions
-                .entry(output.clone())
-                .or_default()
-                .push((t.from, t.symbol.clone()));
-        }
+    let state_ids: HashSet<_> = entry.states.iter().map(|s| s.id).collect();
+    let transitions: HashMap<_, _> = entry
+        .transitions
+        .iter()
+        .filter(|t| t.symbol != EPSILON && state_ids.contains(&t.from) && state_ids.contains(&t.to))
+        .map(|t| ((t.from, t.symbol.as_str()), t.to))
+        .collect();
+    let dist = reachable_paths(
+        initial,
+        &transitions,
+        &alphabet,
+        depth,
+        state_outputs.is_some(),
+    );
+    let mut states: Vec<_> = dist.keys().copied().collect();
+    states.sort_by_key(|s| (dist[s].chars().count(), state_outputs.map(|_| *s)));
+    let mut result = transition_inputs(&dist, &transitions, &alphabet);
+    add_negative_inputs(&mut result, &states, &dist, &transitions, &alphabet);
+    let mut priority = cycle_inputs(&states, &dist, &transitions, &alphabet, depth);
+    if let Some(outputs) = state_outputs {
+        priority.extend(state_output_inputs(&dist, outputs));
     }
+    Ok(limit_inputs(result, priority, cap))
+}
 
-    // Кратчайшие пути до всех достижимых состояний.
+/// Находит пути до достижимых состояний в пределах глубины обхода.
+pub(crate) fn reachable_paths(
+    initial: i32,
+    transitions: &HashMap<(i32, &str), i32>,
+    alphabet: &[String],
+    depth: usize,
+    prefer_shorter: bool,
+) -> HashMap<i32, String> {
     let mut dist: HashMap<i32, String> = HashMap::new();
     dist.insert(initial, String::new());
     let mut queue: VecDeque<i32> = VecDeque::new();
@@ -346,13 +295,14 @@ fn generate_inputs_with_outputs(
         if path.chars().count() >= depth {
             continue;
         }
-        for ch in &alphabet {
-            if let Some(&to) = transitions.get(&(state, ch.clone())) {
+        for ch in alphabet {
+            if let Some(&to) = transitions.get(&(state, ch.as_str())) {
                 let mut next = path.clone();
                 next.push_str(ch);
-                if dist.get(&to).is_none_or(|old| {
-                    state_outputs.is_some() && next.chars().count() < old.chars().count()
-                }) {
+                if dist
+                    .get(&to)
+                    .is_none_or(|old| prefer_shorter && next.chars().count() < old.chars().count())
+                {
                     dist.insert(to, next);
                     queue.push_back(to);
                 }
@@ -360,77 +310,53 @@ fn generate_inputs_with_outputs(
         }
     }
 
-    let mut states: Vec<i32> = dist.keys().copied().collect();
-    states.sort_by_key(|s| dist.get(s).map(|p| p.chars().count()).unwrap_or(0));
+    dist
+}
 
-    if state_outputs.is_some() {
-        states.sort_by_key(|s| (dist[s].chars().count(), *s));
-    }
-
-    let mut result: HashSet<String> = HashSet::new();
-    // Повторы цикла должны остаться в ответе даже при большом количестве
-    // коротких вариантов и маленьком `cap`.
-    let mut priority: HashSet<String> = HashSet::new();
-    if let Some(outputs) = state_outputs {
-        let mut paths: Vec<_> = dist.iter().collect();
-        paths.sort_by_key(|(_, p)| (p.chars().count(), p.as_str()));
-        let mut covered = HashSet::new();
-        for (id, path) in paths {
-            if covered.insert(&outputs[id]) {
-                priority.insert(path.clone());
-            }
-        }
-    }
-    result.insert(String::new());
-    for ch in &alphabet {
-        result.insert(ch.clone());
-    }
-    // `$` недопустим как переход машины Мили, но должен присутствовать как
-    // негативный тестовый вход.
-    result.insert(EPSILON.to_string());
-    let outside = outside_alphabet_symbols(&alphabet_set);
-
-    for state in &states {
-        if let Some(path) = dist.get(state) {
-            result.insert(path.clone());
-        }
-    }
-
-    // Покрытие каждого перехода: путь до состояния + символ перехода.
-    for ((from, symbol), _) in &transitions {
+/// Собирает алфавит и пути до каждого состояния и перехода, покрывая выходы Мили.
+pub(crate) fn transition_inputs(
+    dist: &HashMap<i32, String>,
+    transitions: &HashMap<(i32, &str), i32>,
+    alphabet: &[String],
+) -> HashSet<String> {
+    let mut result: HashSet<_> = dist.values().chain(alphabet).cloned().collect();
+    for (from, label) in transitions.keys() {
         if let Some(path) = dist.get(from) {
-            let mut activated = path.clone();
-            activated.push_str(symbol);
-            result.insert(activated);
+            result.insert(format!("{path}{label}"));
         }
     }
+    result
+}
 
-    // Покрытие каждого выходного символа (цель генерации — получить много
-    // разных выходов при мультипрогоне).
-    for candidates in output_transitions.values() {
-        let best = candidates
-            .iter()
-            .filter(|(from, _)| dist.contains_key(from))
-            .min_by_key(|(from, _)| {
-                dist.get(from)
-                    .map(|p| p.chars().count())
-                    .unwrap_or(usize::MAX)
-            });
-        if let Some((from, symbol)) = best {
-            let mut path = dist.get(from).cloned().unwrap_or_default();
-            path.push_str(symbol);
-            result.insert(path);
-        }
-    }
+/// Выбирает кратчайший доступный вход для каждого выхода состояния Мура.
+pub(crate) fn state_output_inputs(
+    dist: &HashMap<i32, String>,
+    outputs: &HashMap<i32, String>,
+) -> HashSet<String> {
+    let mut paths: Vec<_> = dist.iter().collect();
+    paths.sort_by_key(|(_, p)| (p.chars().count(), p.as_str()));
+    let mut covered = HashSet::new();
+    paths
+        .into_iter()
+        .filter(|(id, _)| covered.insert(&outputs[id]))
+        .map(|(_, path)| path.clone())
+        .collect()
+}
 
-    // Негативные случаи: путь до состояния, в котором нет перехода по символу
-    // алфавита (прогон остановится до конца строки).
-    let mut dead_end_states = states.clone();
-    dead_end_states.truncate(8);
-    for state in dead_end_states {
+/// Добавляет входы с отсутствующим переходом и символами вне алфавита.
+pub(crate) fn add_negative_inputs(
+    result: &mut HashSet<String>,
+    states: &[i32],
+    dist: &HashMap<i32, String>,
+    transitions: &HashMap<(i32, &str), i32>,
+    alphabet: &[String],
+) {
+    result.insert(EPSILON.to_owned());
+    let outside = outside_alphabet_symbols(&alphabet.iter().cloned().collect());
+    for &state in states.iter().take(8) {
         let path = dist.get(&state).cloned().unwrap_or_default();
-        for ch in &alphabet {
-            if !transitions.contains_key(&(state, ch.clone())) {
+        for ch in alphabet {
+            if !transitions.contains_key(&(state, ch.as_str())) {
                 let mut stuck = path.clone();
                 stuck.push_str(ch);
                 result.insert(stuck);
@@ -438,8 +364,6 @@ fn generate_inputs_with_outputs(
         }
     }
 
-    // Всего 2–3 негативных строки: `$` уже добавлен выше, плюс две комбинации
-    // «символ внутри алфавита + символ вне алфавита».
     let mut bases: Vec<String> = states.iter().filter_map(|s| dist.get(s)).cloned().collect();
     bases.sort();
     bases.dedup();
@@ -457,26 +381,34 @@ fn generate_inputs_with_outputs(
         result.insert(format!("{}{}", invalid, base));
         result.insert(format!("{}{}", base, invalid));
     }
+}
 
-    // Только 2 и 3 прохода по циклу — без длинных цепочек из 20 символов.
-    let mut cycle_input = None;
-    for state in &states {
-        if let Some(cycle) = shortest_cycle(*state, &transitions, &alphabet, depth) {
-            let prefix = dist.get(state).cloned().unwrap_or_default();
-            cycle_input = Some((prefix, cycle));
-            break;
+/// Повторяет первый достижимый цикл два и три раза.
+pub(crate) fn cycle_inputs(
+    states: &[i32],
+    dist: &HashMap<i32, String>,
+    transitions: &HashMap<(i32, &str), i32>,
+    alphabet: &[String],
+    depth: usize,
+) -> HashSet<String> {
+    for state in states {
+        if let Some(cycle) = shortest_cycle(*state, transitions, alphabet, depth) {
+            let prefix = &dist[state];
+            return [2, 3]
+                .map(|count| format!("{}{}", prefix, cycle.repeat(count)))
+                .into_iter()
+                .collect();
         }
     }
-    if let Some((prefix, cycle)) = cycle_input {
-        for count in 2..=3 {
-            let mut input = prefix.clone();
-            for _ in 0..count {
-                input.push_str(&cycle);
-            }
-            priority.insert(input);
-        }
-    }
+    HashSet::new()
+}
 
+/// Ограничивает размер набора с учётом приоритета и сортирует строки по длине и тексту.
+pub(crate) fn limit_inputs(
+    result: HashSet<String>,
+    priority: HashSet<String>,
+    cap: usize,
+) -> Vec<String> {
     let mut sorted: Vec<String> = result
         .into_iter()
         .filter(|s| !priority.contains(s))
@@ -490,7 +422,7 @@ fn generate_inputs_with_outputs(
     inputs.sort_by(|a, b| a.chars().count().cmp(&b.chars().count()).then(a.cmp(b)));
     inputs.dedup();
     inputs.truncate(cap);
-    Ok(inputs)
+    inputs
 }
 
 /// Генерирует входы для режима Multiple Run, чтобы пользователь мог сразу
@@ -502,7 +434,7 @@ pub(crate) fn gen_multi_run_for_output(
     store: &AutomatonStore,
     automaton_id: i32,
 ) -> Result<Vec<String>, Response> {
-    let entry = check_automaton_generate_inputs(store, automaton_id)?;
+    let entry = check_automaton_response(store, automaton_id)?;
 
     let inputs = match entry.automatonType {
         AutomatonType::FA => match crate::fa::api::data_to_fa(&entry.states, &entry.transitions) {

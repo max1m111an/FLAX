@@ -116,17 +116,7 @@ pub fn write_transitions_header(out: &mut String) {
 }
 
 /// Список состояний с JFLAP-комментарием.
-pub fn write_states(out: &mut String, states: &[StateData]) {
-    write_state_list(out, states, false)
-}
-
-/// Записывает состояния Мура с выходом каждого состояния.
-pub fn write_states_with_output(out: &mut String, states: &[StateData]) {
-    write_state_list(out, states, true)
-}
-
-/// Записывает общую геометрию и зависящие от типа поля состояний.
-fn write_state_list(out: &mut String, states: &[StateData], moore: bool) {
+pub fn write_states(out: &mut String, states: &[StateData], kind: AutomatonType) {
     out.push_str("\t\t<!--The list of states.-->\n");
     for st in states {
         out.push_str(&format!(
@@ -139,12 +129,12 @@ fn write_state_list(out: &mut String, states: &[StateData], moore: bool) {
         if st.isInitial {
             out.push_str("\t\t\t<initial/>\n");
         }
-        if moore {
+        if matches!(kind, AutomatonType::MOORE) {
             out.push_str(&format!(
                 "\t\t\t<output>{}</output>\n",
                 escape(st.output.as_deref().unwrap_or_default())
             ));
-        } else if st.isFinal.unwrap_or(false) {
+        } else if matches!(kind, AutomatonType::FA) && st.isFinal.unwrap_or(false) {
             out.push_str("\t\t\t<final/>\n");
         }
         out.push_str("\t\t</state>\n");
@@ -189,7 +179,7 @@ fn write_transition_parts(
 }
 
 /// Все `<state>` внутри `<automaton>` в порядке документа.
-pub fn parse_states(automaton: Node) -> Result<Vec<StateData>, String> {
+pub fn parse_states(automaton: Node, kind: AutomatonType) -> Result<Vec<StateData>, String> {
     let mut states: Vec<StateData> = Vec::new();
 
     for child in automaton.children().filter(|n| n.is_element()) {
@@ -232,7 +222,7 @@ pub fn parse_states(automaton: Node) -> Result<Vec<StateData>, String> {
             x,
             y,
             isInitial: is_initial,
-            isFinal: Some(is_final),
+            isFinal: matches!(kind, AutomatonType::FA).then_some(is_final),
             output: None,
         });
     }

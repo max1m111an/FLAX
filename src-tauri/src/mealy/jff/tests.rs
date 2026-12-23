@@ -132,12 +132,13 @@ fn missing_output_is_written_as_empty_transout() {
 
 #[test]
 fn parses_mealy_jff_with_input_and_output_symbols() {
-    let xml = to_jff(&mealy_data());
+    let xml = to_jff(&mealy_data()).replace("<initial/>", "<initial/><final/>");
 
     match parse_jff(&xml).unwrap() {
         JffParsed::Automaton(AutomatonType::MEALY, automaton) => {
             assert_eq!(automaton.states.len(), 2);
             assert!(automaton.states[0].isInitial);
+            assert!(automaton.states.iter().all(|s| s.isFinal.is_none()));
             assert_eq!(automaton.transitions.len(), 2);
             assert_eq!(
                 automaton

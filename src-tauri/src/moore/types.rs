@@ -156,7 +156,10 @@ impl MMr {
 
     /// Шаг по целой входной метке: одна строка метки читается за один переход.
     pub fn step(&self, from: i32, input: &str) -> Option<i32> {
-        self.transitions.get(&(from, input.to_string())).copied()
+        self.transitions
+            .iter()
+            .find_map(|((state, label), value)| (*state == from && label == input).then_some(value))
+            .copied()
     }
     /// Находит длиннейшую входную метку в позиции pos и возвращает следующую позицию.
     pub fn step_at(&self, from: i32, input: &[String], pos: usize) -> Option<(String, i32, usize)> {

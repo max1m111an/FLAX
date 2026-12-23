@@ -3,6 +3,7 @@ use std::collections::HashSet;
 
 use crate::core::api::check_automaton_response;
 use crate::core::types::{MooreLineTest, MooreRunResult, MooreRunStep, StateData};
+use crate::core::types::{check_unique_input, reject_eps};
 pub(crate) use crate::fa::api::remove_state as remove_moore_state;
 use crate::fa::api::{add_state, update_state};
 use crate::moore::types::MMr;
@@ -10,9 +11,9 @@ use tauri::State;
 
 use crate::core::api::generate_id;
 use crate::core::automaton::AutomatonStore;
+use crate::core::types::DEFAULT_MOORE_OUTPUT;
 use crate::core::types::{AutomatonData, AutomatonType, Response, TransitionData, check_label};
-use crate::fa::api::{apply_to_entry, create_new_fa, remove_transitions};
-use crate::fa::types::EPSILON;
+use crate::fa::api::{apply_to_entry, remove_transitions};
 
 /// Создаёт в хранилище новую машину Мура с единственным начальным состоянием
 /// `q0` и `automatonType = MOORE`.
@@ -20,23 +21,17 @@ use crate::fa::types::EPSILON;
 /// Отдельная функция (без `tauri::State`) для unit-тестов — тот же паттерн,
 /// что и `create_new_mealy`.
 pub(crate) fn create_new_moore(state: &AutomatonStore, name: Option<String>) -> AutomatonData {
-    let created = create_new_fa(state, Some(name.unwrap_or_else(|| "Мура".to_string())));
-    state
-        .modify(created.id, |entry| {
-            entry.automatonType = AutomatonType::MOORE;
-            entry.states[0].isFinal = None;
-            entry.states[0].output = Some(EPSILON.to_string());
-            entry.clone()
-        })
-        .unwrap_or(created)
+    state.create_with_type(
+        name.unwrap_or_else(|| "Мура".to_owned()),
+        "q0",
+        AutomatonType::MOORE,
+    )
 }
 
 /// Проверяет входную метку перехода: она непустая, читается целиком и не является eps.
 pub(super) fn parse_input_label(input: &str) -> Result<String, String> {
     let label = check_label(input, "Входная метка перехода")?;
-    if label == EPSILON {
-        return Err("Машина Мура не поддерживает eps-переходы".to_string());
-    }
+    reject_eps(&label, None, "Мура")?;
     Ok(label)
 }
 
@@ -60,16 +55,7 @@ pub(crate) fn add_moore_transition(
 
     let symbol = parse_input_label(input)?;
 
-    if entry
-        .transitions
-        .iter()
-        .any(|t| t.from == from && t.symbol == symbol)
-    {
-        return Err(format!(
-            "Переход из q{} по входу '{}' уже существует",
-            from, symbol
-        ));
-    }
+    check_unique_input(&entry.transitions, from, &symbol, None)?;
 
     let used: HashSet<i32> = entry.transitions.iter().map(|t| t.id).collect();
     let id = generate_id(&used);
@@ -106,16 +92,12 @@ pub(crate) fn update_moore_transition(
     }
     updated.output = None;
 
-    if entry
-        .transitions
-        .iter()
-        .any(|t| t.id != transition_id && t.from == updated.from && t.symbol == updated.symbol)
-    {
-        return Err(format!(
-            "Переход из q{} по входу '{}' уже существует",
-            updated.from, updated.symbol
-        ));
-    }
+    check_unique_input(
+        &entry.transitions,
+        updated.from,
+        &updated.symbol,
+        Some(transition_id),
+    )?;
 
     entry.transitions[idx] = updated.clone();
     Ok(updated)
@@ -280,7 +262,7 @@ pub(crate) fn add_moore_state(
         .find(|s| s.id == saved.id)
         .expect("состояние сохранено");
     state.isFinal = None;
-    state.output = Some(output.unwrap_or_else(|| EPSILON.to_owned()));
+    state.output = Some(output.unwrap_or_else(|| DEFAULT_MOORE_OUTPUT.to_owned()));
     Ok(state.clone())
 }
 /// Проверяет выход перед изменением записи и возвращает сохранённое состояние.

@@ -123,7 +123,7 @@ src-tauri/
 - **`core::jff`** — общая логика JFLAP XML:
   - утилиты: `escape`, `fmt_coord`, `element_text`, `parse_attr_i32`;
   - каркас документа: `document_header(kind)`, `document_footer()`, `write_transitions_header`;
-  - состояния: `write_states`, `write_states_with_output`, `parse_states`, `state_output`;
+  - состояния: `write_states` и `parse_states` с указанием типа автомата, `state_output`;
   - переходы: `write_transition`, `write_transition_with_output`, `parse_transition_endpoints`, `transition_read`, `transition_output`, `parse_transitions(automaton, read)`;
   - `read_type(root)`, `find_automaton(root)`;
   - **`parse_jff(xml) -> Result<JffParsed, String>`** — проверяет корень `<structure>` и по `<type>` вызывает `fa::jff::parse_automaton` (`"fa"`) или `mealy::jff::parse_automaton` (`"mealy"`) или `moore::jff::parse_automaton` (`"moore"`); прочие типы → заглушка `JffParsed::Grammar`.
@@ -163,11 +163,11 @@ src-tauri/
   `run(input) -> (Vec<MealyRunStep>, String)` (читает и выдаёт метки целиком,
   останавливается при отсутствии подходящего перехода).
 - **`mealy::api`** — Tauri-команды `mealy_*` (раздел 7.3) и чистые (тестируемые без Tauri) хелперы:
-  `handler` регистрирует команды домена в диспетчере, `create_new_mealy` (переиспользует
-  `create_new_fa`), `add_mealy_transition`, `update_mealy_transition`, `data_to_mm`,
+  `handler` регистрирует команды домена в диспетчере, `create_new_mealy` (создаёт запись через
+  `AutomatonStore::create_with_type`), `add_mealy_transition`, `update_mealy_transition`, `data_to_mm`,
   `run_mealy`, `multi_run_mealy`. Полнота пакетного прогона зависит от суммы длин
-  прочитанных меток Unicode. Своя валидация переходов (непустые метки, запрет `$`, уникальность
-  `(from, input)`) остаётся здесь; удаление переходов выполняется общим
+  прочитанных меток Unicode. Проверки непустых меток, запрета `$` и уникальности
+  `(from, input)` используют функции из `core::types`. Удаление переходов выполняется общим
   `fa::api::remove_transitions`. Команды над состояниями через `fa::api::apply_to_entry`
   вызывают `fa::api::{add_state, update_state, remove_state}`, передавая `is_final = None`.
 - **`mealy::jff`** — `to_jff` (`<type>mealy</type>`, целый вход в `<read>`, целый выход в `<transout>`,
@@ -344,7 +344,7 @@ snake_case-аргументы Rust в **camelCase на стороне JS** (`aut
 - Тесты живут в `tests.rs` рядом с модулем (`#[cfg(test)] mod tests;`). Любое изменение логики сопровождается тестами; перед завершением — `cargo test`, `cargo clippy`, `cargo fmt`.
 - Команды регистрируются в `handler` своего домена (`core/api.rs` — `load_file`, `save_file`; `fa/api.rs` — `fa_*`; `mealy/api.rs` — `mealy_*`; `moore/api.rs` — `moore_*`); `api::route` направляет вызов по префиксу. Общие команды не должны начинаться с `fa_`/`mealy_`/`moore_`.
 - Добавление нового типа автомата: вариант в `AutomatonType` → модуль `src/<type>/{mod,types,api,jff,tests}.rs` → `mod` в `lib.rs` → `handler` домена + ветка в `api::route` → ветки в `parse_jff`/`save_automaton` → обновление фронтенда (только упомянуть!).
-- У состояний Мура обязателен непустой выход. Пустая входная цепочка выдаёт выход начального состояния.
+- `AutomatonStore::create_with_type` создаёт начальное состояние с полями выбранного типа до регистрации. У состояний Мура обязателен непустой выход. Дефолт для q0 и добавляемых состояний — буквальный `$` (`DEFAULT_MOORE_OUTPUT`). Пустая входная цепочка выдаёт выход начального состояния.
 
 ## 10. Правила для ИИ-агентов
 

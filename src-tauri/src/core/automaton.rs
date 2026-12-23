@@ -44,18 +44,31 @@ impl AutomatonStore {
     }
 
     pub fn create(&self, name: String, initial_label: &str) -> AutomatonData {
+        self.create_with_type(name, initial_label, AutomatonType::FA)
+    }
+
+    /// Регистрирует полностью сформированную запись с начальным состоянием заданного типа.
+    pub(crate) fn create_with_type(
+        &self,
+        name: String,
+        initial_label: &str,
+        kind: AutomatonType,
+    ) -> AutomatonData {
+        let is_final = matches!(kind, AutomatonType::FA).then_some(false);
+        let output = matches!(kind, AutomatonType::MOORE)
+            .then(|| crate::core::types::DEFAULT_MOORE_OUTPUT.to_owned());
         let entry = AutomatonData {
             id: 0,
             name,
-            automatonType: AutomatonType::FA,
+            automatonType: kind,
             states: vec![StateData {
                 id: 0,
                 label: initial_label.to_string(),
                 x: 100.0,
                 y: 200.0,
                 isInitial: true,
-                isFinal: Some(false),
-                output: None,
+                isFinal: is_final,
+                output,
             }],
             transitions: Vec::new(),
         };
