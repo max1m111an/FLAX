@@ -80,3 +80,12 @@ fn grammar_mock_ignores_automaton_content() {
 
     assert_grammar_mock(xml);
 }
+
+#[test]
+fn moore_type_is_parsed_as_automaton() {
+    let xml = "<structure><type>moore</type><automaton/></structure>";
+    let JffParsed::Automaton(AutomatonType::MOORE, parsed) = parse_jff(xml).unwrap() else {
+        panic!()
+    };
+    assert!(parsed.states.is_empty() && parsed.transitions.is_empty());
+}

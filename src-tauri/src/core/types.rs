@@ -172,10 +172,63 @@ pub struct MealyLineTest {
     pub isComplete: bool,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MooreRunStep {
+    pub from: i32,
+    pub symbol: String,
+    pub to: i32,
+    pub output: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MooreRunResult {
+    pub output: String,
+    pub steps: Vec<MooreRunStep>,
+}
+
+/// Результат одной строки пакетного прогона машины Мура (без шагов).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[allow(non_snake_case)]
+pub struct MooreLineTest {
+    pub line: String,
+    pub output: String,
+    pub isComplete: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct LineTest {
     pub line: String,
     pub isFinal: bool,
     pub correctSymbols: usize,
+}
+
+/// Выход нового состояния Мура, включая начальное q0.
+pub(crate) const DEFAULT_MOORE_OUTPUT: &str = "$";
+
+/// Отклоняет eps среди входной и выходной меток перехода преобразователя.
+pub(crate) fn reject_eps(input: &str, output: Option<&str>, machine: &str) -> Result<(), String> {
+    if input == EPSILON || output == Some(EPSILON) {
+        return Err(format!("Машина {} не поддерживает eps-переходы", machine));
+    }
+    Ok(())
+}
+
+/// Проверяет уникальность входа в состоянии, пропуская редактируемый переход.
+pub(crate) fn check_unique_input(
+    transitions: &[TransitionData],
+    from: i32,
+    input: &str,
+    editing: Option<i32>,
+) -> Result<(), String> {
+    if transitions
+        .iter()
+        .any(|t| Some(t.id) != editing && t.from == from && t.symbol == input)
+    {
+        return Err(format!(
+            "Переход из q{} по входу '{}' уже существует",
+            from, input
+        ));
+    }
+    Ok(())
 }

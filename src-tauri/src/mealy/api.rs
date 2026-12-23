@@ -1,16 +1,15 @@
 use std::collections::HashSet;
 
+use crate::core::types::{check_unique_input, reject_eps};
 use tauri::State;
 
-use crate::core::api::{check_automaton_mealy_multi_run, check_automaton_mealy_run, generate_id};
+use crate::core::api::{check_automaton_response, generate_id};
 use crate::core::automaton::AutomatonStore;
 use crate::core::types::{
     AutomatonData, AutomatonType, MealyLineTest, MealyRunResult, MealyRunStep, Response, StateData,
     TransitionData, check_label,
 };
-use crate::fa::api::{
-    add_state, apply_to_entry, create_new_fa, remove_state, remove_transitions, update_state,
-};
+use crate::fa::api::{add_state, apply_to_entry, remove_state, remove_transitions, update_state};
 use crate::fa::types::EPSILON;
 use crate::mealy::types::MealyBuilder;
 
@@ -20,14 +19,11 @@ use crate::mealy::types::MealyBuilder;
 /// Вынесена отдельно от Tauri-команды, чтобы тестироваться без `tauri::State`
 /// (то же соглашение, что `data_to_fa` / `test_line` в `fa`).
 pub(crate) fn create_new_mealy(state: &AutomatonStore, name: Option<String>) -> AutomatonData {
-    let created = create_new_fa(state, Some(name.unwrap_or_else(|| "Мили".to_string())));
-    state
-        .modify(created.id, |entry| {
-            entry.automatonType = AutomatonType::MEALY;
-            entry.states[0].isFinal = None;
-            entry.clone()
-        })
-        .unwrap_or(created)
+    state.create_with_type(
+        name.unwrap_or_else(|| "Мили".to_owned()),
+        "q0",
+        AutomatonType::MEALY,
+    )
 }
 
 /// Добавляет в запись один переход машины Мили `from --input/output--> to`.
@@ -50,19 +46,8 @@ pub(crate) fn add_mealy_transition(
     if !entry.states.iter().any(|s| s.id == to) {
         return Err(format!("Состояние {} не существует", to));
     }
-    if input == EPSILON || output == EPSILON {
-        return Err("Машина Мили не поддерживает eps-переходы".to_string());
-    }
-    if entry
-        .transitions
-        .iter()
-        .any(|t| t.from == from && t.symbol == input)
-    {
-        return Err(format!(
-            "Переход из q{} по входу '{}' уже существует",
-            from, input
-        ));
-    }
+    reject_eps(&input, Some(&output), "Мили")?;
+    check_unique_input(&entry.transitions, from, &input, None)?;
 
     let used: HashSet<i32> = entry.transitions.iter().map(|t| t.id).collect();
     let id = generate_id(&used);
@@ -105,19 +90,13 @@ pub(crate) fn update_mealy_transition(
         updated.output = Some(check_label(&output, "Выходная метка перехода")?);
     }
 
-    if updated.symbol == EPSILON || updated.output.as_deref() == Some(EPSILON) {
-        return Err("Машина Мили не поддерживает eps-переходы".to_string());
-    }
-    if entry
-        .transitions
-        .iter()
-        .any(|t| t.id != transition_id && t.from == updated.from && t.symbol == updated.symbol)
-    {
-        return Err(format!(
-            "Переход из q{} по входу '{}' уже существует",
-            updated.from, updated.symbol
-        ));
-    }
+    reject_eps(&updated.symbol, updated.output.as_deref(), "Мили")?;
+    check_unique_input(
+        &entry.transitions,
+        updated.from,
+        &updated.symbol,
+        Some(transition_id),
+    )?;
 
     entry.transitions[idx] = updated.clone();
     Ok(updated)
@@ -310,7 +289,7 @@ pub fn mealy_run_str(
     automaton_id: i32,
     input: String,
 ) -> Result<MealyRunResult, Response> {
-    let entry = check_automaton_mealy_run(state.inner(), automaton_id)?;
+    let entry = check_automaton_response(state.inner(), automaton_id)?;
 
     run_mealy(&entry, &input)
 }
@@ -324,7 +303,7 @@ pub fn mealy_multi_run(
     automaton_id: i32,
     inputs: Vec<String>,
 ) -> Result<Vec<MealyLineTest>, Response> {
-    let entry = check_automaton_mealy_multi_run(state.inner(), automaton_id)?;
+    let entry = check_automaton_response(state.inner(), automaton_id)?;
 
     multi_run_mealy(&entry, &inputs)
 }

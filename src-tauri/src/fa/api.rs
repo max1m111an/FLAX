@@ -2,7 +2,7 @@ use std::collections::HashSet;
 
 use tauri::State;
 
-use crate::core::api::{check_automaton_multi_run, check_automaton_run, generate_id};
+use crate::core::api::{check_automaton_response, generate_id};
 use crate::core::automaton::AutomatonStore;
 use crate::core::types::{
     AutomatonData, LineTest, Response, RunStep, StateData, Trace, TransitionData,
@@ -319,7 +319,7 @@ pub fn fa_run_str(
     automaton_id: i32,
     input: String,
 ) -> Result<Vec<Trace>, Response> {
-    let entry = check_automaton_run(state.inner(), automaton_id)?;
+    let entry = check_automaton_response(state.inner(), automaton_id)?;
 
     run_fa_line(&entry, &input)
 }
@@ -353,7 +353,7 @@ pub fn fa_multi_run_str(
     automaton_id: i32,
     inputs: Vec<String>,
 ) -> Result<Vec<LineTest>, Response> {
-    let entry = check_automaton_multi_run(state.inner(), automaton_id)?;
+    let entry = check_automaton_response(state.inner(), automaton_id)?;
 
     multi_run_fa(&entry, &inputs)
 }

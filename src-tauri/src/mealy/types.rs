@@ -140,7 +140,10 @@ impl MMl {
     /// Целевое состояние и выходной символ для одного шага чтения; `None`, если у
     /// машины нет перехода с точно такой входной меткой.
     pub fn step(&self, from: i32, input: &str) -> Option<(i32, String)> {
-        self.transitions.get(&(from, input.to_string())).cloned()
+        self.transitions
+            .iter()
+            .find_map(|((state, label), value)| (*state == from && label == input).then_some(value))
+            .cloned()
     }
 
     /// Ищет из `from` переход, чья входная метка целиком совпадает с фрагментом

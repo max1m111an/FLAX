@@ -11,6 +11,7 @@
 #[cfg(test)]
 mod tests;
 
+use crate::core::types::AutomatonType;
 use roxmltree::Node;
 
 use crate::core::jff::{
@@ -18,21 +19,12 @@ use crate::core::jff::{
     parse_transitions, transition_output, write_states, write_transition_with_output,
     write_transitions_header,
 };
-use crate::core::types::{AutomatonData, StateData, check_label};
+use crate::core::types::{AutomatonData, check_label};
 
 pub fn to_jff(data: &AutomatonData) -> String {
     let mut s = document_header("mealy");
 
-    let states: Vec<StateData> = data
-        .states
-        .iter()
-        .cloned()
-        .map(|mut st| {
-            st.isFinal = Some(false);
-            st
-        })
-        .collect();
-    write_states(&mut s, &states);
+    write_states(&mut s, &data.states, AutomatonType::MEALY);
 
     write_transitions_header(&mut s);
     for t in &data.transitions {
@@ -49,7 +41,7 @@ pub fn to_jff(data: &AutomatonData) -> String {
 /// из `<transout>`. Вызывается диспетчером [`crate::core::jff::parse_jff`].
 pub(crate) fn parse_automaton(root: Node) -> Result<JffAutomaton, String> {
     let automaton = find_automaton(root)?;
-    let states = parse_states(automaton)?;
+    let states = parse_states(automaton, AutomatonType::MEALY)?;
 
     let transitions = parse_transitions(automaton, |node, read| {
         let input = check_label(read, "Входная метка перехода")?;
