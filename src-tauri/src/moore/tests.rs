@@ -6,9 +6,7 @@ use crate::core::automaton::AutomatonStore;
 use crate::core::types::{AutomatonData, AutomatonType, StateData};
 use crate::fa::api::remove_transitions;
 use crate::fa::types::EPSILON;
-use crate::moore::api::{
-    add_moore_transition, create_new_moore, update_moore_transition,
-};
+use crate::moore::api::{add_moore_transition, create_new_moore, update_moore_transition};
 use crate::moore::types::{MMr, MooreTransition};
 
 fn moore_entry() -> AutomatonData {
@@ -179,7 +177,8 @@ fn update_transition_changes_symbol() {
     let mut entry = moore_entry();
     let created = add_moore_transition(&mut entry, 0, 1, "a").expect("переход");
 
-    let updated = update_moore_transition(&mut entry, created.id, Some("b".to_string())).expect("обновление");
+    let updated =
+        update_moore_transition(&mut entry, created.id, Some("b".to_string())).expect("обновление");
 
     assert_eq!(updated.symbol, "b");
     assert_eq!(updated.output, None);
@@ -275,4 +274,106 @@ fn mmr_step_matches_the_whole_label() {
     assert_eq!(mmr.step(0, "12"), None);
     assert!(mmr.input_alphabet().contains("123"));
     assert!(!mmr.input_alphabet().contains("1"));
+}
+
+#[test]
+fn runs_include_initial_output_and_longest_matching_label() {
+    use super::api::{multi_run_moore, run_moore};
+    let mut entry = moore_entry();
+    for (from, to, label) in [
+        (0, 1, "a"),
+        (1, 0, "b"),
+        (0, 0, "12"),
+        (0, 1, "123"),
+        (1, 0, "猫🙂"),
+    ] {
+        add_moore_transition(&mut entry, from, to, label).unwrap();
+    }
+    assert_eq!(run_moore(&entry, "ab").unwrap().output, "010");
+    let empty = run_moore(&entry, "").unwrap();
+    assert_eq!(empty.output, "0");
+    assert!(empty.steps.is_empty());
+    let partial = run_moore(&entry, "123猫🙂!").unwrap();
+    assert_eq!(partial.steps.len(), 2);
+    assert_eq!(partial.steps[0].symbol, "123");
+    assert_eq!(partial.steps[1].output, "0");
+    let lines = multi_run_moore(&entry, &["123猫🙂".into(), "123!".into()]).unwrap();
+    assert!(lines[0].isComplete);
+    assert!(!lines[1].isComplete);
+    assert_eq!(lines[1].output, "01");
+}
+
+#[test]
+fn rejects_invalid_models_before_running() {
+    use super::api::run_moore;
+    let mut entry = moore_entry();
+    add_moore_transition(&mut entry, 0, 1, "a").unwrap();
+    entry.transitions.push(entry.transitions[0].clone());
+    assert_eq!(run_moore(&entry, "").unwrap_err().status, 400);
+    entry.transitions.pop();
+    entry.transitions[0].symbol = "$".into();
+    assert!(run_moore(&entry, "").is_err());
+    entry.transitions.clear();
+    entry.states[1].output = None;
+    assert!(run_moore(&entry, "").is_err());
+    entry.states[1].output = Some("".into());
+    assert!(run_moore(&entry, "").is_err());
+    entry.states[0].isInitial = false;
+    assert!(
+        run_moore(&entry, "")
+            .unwrap_err()
+            .message
+            .contains("Начальное состояние")
+    );
+}
+
+#[test]
+fn state_edits_validate_before_mutation_and_remove_incident_transitions() {
+    use super::api::{add_moore_state, remove_moore_state, update_moore_state};
+    let mut e = moore_entry();
+    let s = add_moore_state(&mut e, None, None, None, None, None).unwrap();
+    assert_eq!(s.output.as_deref(), Some("$"));
+    assert!(s.isFinal.is_none());
+    let explicit = add_moore_state(&mut e, None, None, None, None, Some("雪".into())).unwrap();
+    assert_eq!(explicit.output.as_deref(), Some("雪"));
+    assert!(
+        update_moore_state(
+            &mut e,
+            s.id,
+            Some("changed".into()),
+            None,
+            None,
+            Some(true),
+            Some("".into())
+        )
+        .is_err()
+    );
+    assert_eq!(e.states[2].label, s.label);
+    assert!(e.states[0].isInitial);
+    let s = update_moore_state(
+        &mut e,
+        s.id,
+        None,
+        None,
+        None,
+        Some(true),
+        Some("xy".into()),
+    )
+    .unwrap();
+    assert!(s.isInitial && !e.states[0].isInitial);
+    assert_eq!(s.output.as_deref(), Some("xy"));
+    add_moore_transition(&mut e, 0, s.id, "a").unwrap();
+    add_moore_transition(&mut e, s.id, 0, "b").unwrap();
+    remove_moore_state(&mut e, s.id).unwrap();
+    assert!(e.transitions.is_empty());
+    let store = AutomatonStore::new();
+    let id = store.insert(e).id;
+    for (key, status) in [(id, 400), (-1, 404)] {
+        assert_eq!(
+            crate::fa::api::apply_to_entry(&store, key, |e| remove_moore_state(e, -1))
+                .unwrap_err()
+                .status,
+            status
+        );
+    }
 }

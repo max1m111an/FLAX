@@ -109,12 +109,7 @@ pub(crate) fn save_automaton(entry: &AutomatonData, path: &str) -> Result<(), Re
     let content = match entry.automatonType {
         AutomatonType::FA => crate::fa::jff::to_jff(entry),
         AutomatonType::MEALY => crate::mealy::jff::to_jff(entry),
-        AutomatonType::MOORE => {
-            return Err(Response {
-                status: 400,
-                message: "Сохранение машины Мура пока не реализовано".to_string(),
-            });
-        }
+        AutomatonType::MOORE => crate::moore::jff::to_jff(entry),
     };
 
     save_file_with(path, &content)
@@ -294,7 +289,7 @@ fn shortest_cycle(
 }
 
 /// Генерирует упорядоченные тестовые входы для детерминированного автомата
-/// (машина Мили, в будущем — машина Мура). В отличие от КА, здесь нет
+/// (машина Мили, машина Мура). В отличие от КА, здесь нет
 /// eps-переходов и финальных состояний, зато важно покрыть выходные символы:
 /// поэтому для каждого выхода берётся кратчайший переход, его порождающий.
 ///
@@ -304,6 +299,16 @@ pub(crate) fn generate_test_inputs_deterministic(
     entry: &AutomatonData,
     cap: usize,
     depth: usize,
+) -> Result<Vec<String>, String> {
+    generate_inputs_with_outputs(entry, cap, depth, None)
+}
+
+/// Добавляет в набор кратчайший доступный путь для каждого выхода машины Мура.
+fn generate_inputs_with_outputs(
+    entry: &AutomatonData,
+    cap: usize,
+    depth: usize,
+    state_outputs: Option<&HashMap<i32, String>>,
 ) -> Result<Vec<String>, String> {
     let initial = entry
         .states
@@ -343,9 +348,11 @@ pub(crate) fn generate_test_inputs_deterministic(
         }
         for ch in &alphabet {
             if let Some(&to) = transitions.get(&(state, ch.clone())) {
-                if !dist.contains_key(&to) {
-                    let mut next = path.clone();
-                    next.push_str(ch);
+                let mut next = path.clone();
+                next.push_str(ch);
+                if dist.get(&to).is_none_or(|old| {
+                    state_outputs.is_some() && next.chars().count() < old.chars().count()
+                }) {
                     dist.insert(to, next);
                     queue.push_back(to);
                 }
@@ -356,10 +363,24 @@ pub(crate) fn generate_test_inputs_deterministic(
     let mut states: Vec<i32> = dist.keys().copied().collect();
     states.sort_by_key(|s| dist.get(s).map(|p| p.chars().count()).unwrap_or(0));
 
+    if state_outputs.is_some() {
+        states.sort_by_key(|s| (dist[s].chars().count(), *s));
+    }
+
     let mut result: HashSet<String> = HashSet::new();
     // Повторы цикла должны остаться в ответе даже при большом количестве
     // коротких вариантов и маленьком `cap`.
     let mut priority: HashSet<String> = HashSet::new();
+    if let Some(outputs) = state_outputs {
+        let mut paths: Vec<_> = dist.iter().collect();
+        paths.sort_by_key(|(_, p)| (p.chars().count(), p.as_str()));
+        let mut covered = HashSet::new();
+        for (id, path) in paths {
+            if covered.insert(&outputs[id]) {
+                priority.insert(path.clone());
+            }
+        }
+    }
     result.insert(String::new());
     for ch in &alphabet {
         result.insert(ch.clone());
@@ -476,7 +497,7 @@ pub(crate) fn generate_test_inputs_deterministic(
 /// увидеть множество выходных последовательностей машины Мили. Для КА используется
 /// существующий генератор, для Мили — общий детерминированный генератор ядра.
 /// Для машины Мура используется тот же детерминированный генератор (источник
-/// выходных символов у Мура — состояния; валидация будет добавлена отдельно).
+/// выходных символов у Мура — состояния).
 pub(crate) fn gen_multi_run_for_output(
     store: &AutomatonStore,
     automaton_id: i32,
@@ -511,10 +532,18 @@ pub(crate) fn gen_multi_run_for_output(
             }
         }
         AutomatonType::MOORE => {
-            return Err(Response {
-                status: 400,
-                message: "Генерация входов для машины Мура пока не реализована".to_string(),
-            });
+            let model = crate::moore::api::data_to_mmr(&entry.states, &entry.transitions).map_err(
+                |err| Response {
+                    status: 400,
+                    message: format!("Некорректный автомат: {}", err),
+                },
+            )?;
+            generate_inputs_with_outputs(&entry, 50, 15, Some(model.state_outputs())).map_err(
+                |err| Response {
+                    status: 400,
+                    message: format!("Некорректный автомат: {}", err),
+                },
+            )?
         }
     };
 

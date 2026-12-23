@@ -4,6 +4,7 @@
 //! В отличие от машины Мили, выход принадлежит состоянию (а не переходу), поэтому
 //! переход задаётся как `(from, input) -> to`, а выход определяется состоянием.
 
+use crate::core::types::{MooreRunStep, match_label};
 use std::collections::{HashMap, HashSet};
 
 /// Один переход машины Мура: в состоянии `from`, прочитав `input`, перейти в `to`.
@@ -64,6 +65,9 @@ impl MMr {
             let Some(output) = state_outputs.get(state) else {
                 return Err(format!("Состояние '{}' не имеет выходного символа", state));
             };
+            if output.is_empty() {
+                return Err(format!("Состояние '{}' не имеет выходного символа", state));
+            }
             if !output_alphabet.contains(output) {
                 return Err(format!(
                     "Выходной символ '{}' состояния '{}' не принадлежит выходному алфавиту",
@@ -73,7 +77,10 @@ impl MMr {
         }
         for state in state_outputs.keys() {
             if !states.contains(state) {
-                return Err(format!("Выход задан для неизвестного состояния '{}'", state));
+                return Err(format!(
+                    "Выход задан для неизвестного состояния '{}'",
+                    state
+                ));
             }
         }
 
@@ -150,6 +157,38 @@ impl MMr {
     /// Шаг по целой входной метке: одна строка метки читается за один переход.
     pub fn step(&self, from: i32, input: &str) -> Option<i32> {
         self.transitions.get(&(from, input.to_string())).copied()
+    }
+    /// Находит длиннейшую входную метку в позиции pos и возвращает следующую позицию.
+    pub fn step_at(&self, from: i32, input: &[String], pos: usize) -> Option<(String, i32, usize)> {
+        self.transitions
+            .iter()
+            .filter(|((state, label), _)| *state == from && label != crate::fa::types::EPSILON)
+            .filter_map(|((_, label), to)| Some((label, to, match_label(input, pos, label)?)))
+            .max_by_key(|(_, _, end)| *end)
+            .map(|(label, to, end)| (label.clone(), *to, end))
+    }
+    /// Читает вход до первого несовпадения и возвращает шаги и выход посещённых состояний.
+    pub fn run(&self, input: &[String]) -> (Vec<MooreRunStep>, String) {
+        let mut state = self.initial_state;
+        let mut output = self.state_outputs[&state].clone();
+        let mut steps = Vec::new();
+        let mut pos = 0;
+        while pos < input.len() {
+            let Some((symbol, to, end)) = self.step_at(state, input, pos) else {
+                break;
+            };
+            let emitted = &self.state_outputs[&to];
+            output.push_str(emitted);
+            steps.push(MooreRunStep {
+                from: state,
+                symbol,
+                to,
+                output: emitted.clone(),
+            });
+            pos = end;
+            state = to;
+        }
+        (steps, output)
     }
 }
 

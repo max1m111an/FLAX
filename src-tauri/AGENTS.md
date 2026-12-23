@@ -17,7 +17,7 @@
 - импорт/экспорт в формате JFLAP XML (`.jff`).
 
 Поддерживаемые типы автоматов: `FA` (конечный автомат), `MEALY` (машина Мили),
-`MOORE` (машина Мура: редактирование entries и команд). Зарезервированы (`PDA`, `TURING`
+`MOORE` (машина Мура: редактирование, прогон, генерация входов и JFF). Зарезервированы (`PDA`, `TURING`
 в `AutomatonType` закомментированы). Метки переходов во всех типах — целые строки,
 читаемые за один шаг; `EPSILON = "$"` не входит во входной алфавит.
 
@@ -32,6 +32,8 @@
   фронтендом — агент должен перечислить затронутые вызовы `invoke(...)` во фронтенде.
 - Не трогать сгенерированные/служебные каталоги: `target/`, `gen/`, `icons/`, `Cargo.lock`
   (последний — только через `cargo`, при реальном изменении зависимостей).
+  После изменения версий в `Cargo.toml` обновить `Cargo.lock` через Cargo, проверить
+  `cargo test --locked --lib` и включить оба файла в одно изменение.
 
 ## 3. Технологии и сборка
 
@@ -90,6 +92,7 @@ src-tauri/
     │   └── jff/{mod.rs, tests.rs}   # to_jff / parse_automaton для Mealy
     └── moore/                # машины Мура
         ├── mod.rs
+        ├── jff/              # импорт и экспорт JFF с выходами состояний
         ├── types.rs          # MMr, MooreTransition, MooreBuilder
         ├── api.rs            # Tauri-команды moore_* и чистые хелперы
         └── tests.rs
@@ -114,16 +117,16 @@ src-tauri/
   - `MAX_ID = 10_000_000`; `generate_id(used: &HashSet<i32>) -> i32` — случайный уникальный id в `1..=MAX_ID`;
   - команды `load_file`, `save_file`; `handler` регистрирует их в диспетчере `api`;
   - `load_via_file_with(store, path, default_name, parse)` — чтение файла + делегированный разбор + регистрация в store (имя = имя файла без расширения);
-  - `save_automaton(entry, path)` — выбор сериализатора по `automatonType` (`fa::jff::to_jff` / `mealy::jff::to_jff`; для `MOORE` — заглушка с ошибкой);
+  - `save_automaton(entry, path)` — выбор сериализатора по `automatonType` (`fa::jff::to_jff` / `mealy::jff::to_jff` / `moore::jff::to_jff`);
   - `save_file_with(path, content)` — запись файла и формирование `StatusResult`;
   - `multi_run_automaton(data, inputs, build, run_line)` — общий драйвер пакетного прогона: строит автомат один раз, прогоняет все строки с сохранением порядка.
 - **`core::jff`** — общая логика JFLAP XML:
   - утилиты: `escape`, `fmt_coord`, `element_text`, `parse_attr_i32`;
   - каркас документа: `document_header(kind)`, `document_footer()`, `write_transitions_header`;
-  - состояния: `write_states`, `parse_states`;
+  - состояния: `write_states`, `write_states_with_output`, `parse_states`, `state_output`;
   - переходы: `write_transition`, `write_transition_with_output`, `parse_transition_endpoints`, `transition_read`, `transition_output`, `parse_transitions(automaton, read)`;
   - `read_type(root)`, `find_automaton(root)`;
-  - **`parse_jff(xml) -> Result<JffParsed, String>`** — проверяет корень `<structure>` и по `<type>` вызывает `fa::jff::parse_automaton` (`"fa"`) или `mealy::jff::parse_automaton` (`"mealy"`); прочие типы → заглушка `JffParsed::Grammar`.
+  - **`parse_jff(xml) -> Result<JffParsed, String>`** — проверяет корень `<structure>` и по `<type>` вызывает `fa::jff::parse_automaton` (`"fa"`) или `mealy::jff::parse_automaton` (`"mealy"`) или `moore::jff::parse_automaton` (`"moore"`); прочие типы → заглушка `JffParsed::Grammar`.
   - Здесь только то, что одинаково для всех типов; специфика формата — в модулях типов.
 
 ### 5.3. `fa` — конечные автоматы (ДКА/НКА, eps-переходы)
@@ -176,11 +179,8 @@ src-tauri/
 - **`moore::types`** — `MMr`, `MooreTransition`, `MooreBuilder`: `MMr::new`, `builder`,
   `states`, `input_alphabet`, `output_alphabet`, `state_outputs`, `initial_state`,
   `output_of`, `step(from, input: &str) -> Option<i32>` (поиск по целой метке).
-- **`moore::api`** — Tauri-команды `moore_*` (раздел 7.4) и чистые хелперы
-  `create_new_moore`, `add_moore_transition`, `update_moore_transition`. Валидация меток
-  (непустая строка, запрет `$`) выполняется до мутации, как в `mealy::api`. Состояния
-  редактируются через общие хелперы `fa::api`. JFF и генерация входов для `MOORE`
-  пока не реализованы (`core::api` возвращает ошибку).
+- `data_to_mmr` проверяет выходы состояний и детерминизм. `run_moore` и `multi_run_moore` начинают с выхода начального состояния. Шаг выбирает длиннейшую совпавшую входную метку.
+- Команды редактирования проверяют выход до изменения состояния. Общий генератор учитывает выходы достижимых состояний. Модуль `moore::jff` читает и записывает их в XML.
 
 ### 5.5. `api` — маршрутизация IPC-команд
 - **`api::route`** — чистая функция выбора домена по имени команды: `fa_*` → `Fa`,
@@ -203,6 +203,9 @@ src-tauri/
 
 | Структура | Поля |
 |---|---|
+| `MooreRunStep` | `from`, `symbol`, `to`, `output` целевого состояния |
+| `MooreRunResult` | `output`, `steps: Vec<MooreRunStep>` |
+| `MooreLineTest` | `line`, `output`, `isComplete` |
 | `StateData` | `id: i32`, `label: String`, `x: f32`, `y: f32`, `isInitial: bool`, `isFinal: Option<bool>` (не сериализуется при `None`; у Мили и Мура всегда `None`), `output: Option<String>` (выход состояния у Мура, не сериализуется при `None`) |
 | `TransitionData` | `id: i32`, `from: i32`, `to: i32`, `symbol: String` (целая метка, `"$"` = eps), `output: Option<String>` (только у Мили) |
 | `AutomatonType` (enum) | `FA` (default), `MEALY`, `MOORE` |
@@ -257,7 +260,7 @@ src-tauri/
 - `FA { states: HashSet<i32>, alphabet: HashSet<String>, transitions: HashMap<(i32, String), HashSet<i32>>, initial_state: i32, final_states: HashSet<i32> }` — поля приватные, создание через `FABuilder` (`state(s)`, `symbol(s)`, `transition`, `epsilon`, `set_initial`, `set_final`, `final_states`, `build() -> Result<FA, String>`).
 - `MMl { states, input_alphabet, output_alphabet, transitions: HashMap<(i32, String), (i32, String)>, initial_state }` — поля приватные, создание через `MealyBuilder` (`state(s)`, `input(s)`, `output(s)`, `set_initial`, `transition(from, input, to, output)`, `build()`).
 - `MealyTransition { from, input, to, output }`.
-- `MMr { states, input_alphabet, output_alphabet, transitions: HashMap<(i32, String), i32>, state_outputs: HashMap<i32, String>, initial_state }` — поля приватные, создание через `MooreBuilder` (`state(state, output)`, `input(s)`, `set_initial(state, output)`, `transition(from, input, to)`, `build()`); шаг читает целую метку.
+- `MMr { states, input_alphabet, output_alphabet, transitions: HashMap<(i32, String), i32>, state_outputs: HashMap<i32, String>, initial_state }` — поля приватные, создание через `MooreBuilder` (`state(state, output)`, `input(s)`, `set_initial(state, output)`, `transition(from, input, to)`, `build()`); `step_at` выбирает длиннейшую метку, `run` возвращает шаги и выход.
 - `MooreTransition { from, input: String, to }`.
 - Трейты `Automaton` (`accepts`, `states`, `initial_state`, `final_states`, `alphabet`, `is_accepting`) и `NondeterministicAutomaton` (`next_states`, `epsilon_closure`).
 
@@ -311,17 +314,24 @@ snake_case-аргументы Rust в **camelCase на стороне JS** (`aut
 ### 7.4. Машины Мура (`moore::api`)
 | Команда | Аргументы | Ответ | Описание |
 |---|---|---|---|
-| `moore_create_new` | `name: Option<String>` | `AutomatonData` | Новая машина (имя «Мура»), `automatonType = MOORE`, `isFinal = None`, выход начального состояния `0` |
+| `moore_create_new` | `name: Option<String>` | `AutomatonData` | Новая машина (имя «Мура»), `automatonType = MOORE`, `isFinal = None`, выход начального состояния `$` |
+| `moore_add_state` | `automaton_id, label?, x?, y?, is_initial?, output?` | `StateData` | Добавить состояние |
+| `moore_update_state` | `automaton_id, state_id, label?, x?, y?, is_initial?, output?` | `StateData` | Обновить переданные поля |
+| `moore_remove_state` | `automaton_id, state_id` | `()` | Удалить состояние и связанные переходы |
+| `moore_run_str` | `automaton_id, input` | `MooreRunResult` | Один прогон |
+| `moore_multi_run` | `automaton_id, inputs` | `Vec<MooreLineTest>` | Пакетный прогон |
+| `moore_generate_inputs` | `automaton_id` | `Vec<String>` | Входы для проверки |
 | `moore_add_transition` | `automaton_id`, `from`, `to`, `input: String` | Список с созданным переходом | Вход — целая метка. Пустая метка, `$`, неизвестное состояние и дубликат `(from, input)` отклоняются; `output` у перехода `None` |
 | `moore_update_transition` | `automaton_id`, `transition_id`, `input: Option<String>` | Список с обновлённым переходом | Меняется только переданная метка; правила валидации сохраняются |
-| `moore_remove_transition` | `automaton_id`, `transitions_id: Vec<i32>` | `StatusResult` | Удаление переходов по списку id |
-| `moore_remove_automaton` | `automaton_id` | `StatusResult` | Удаление автомата из store |
+| `moore_remove_transition` | `automaton_id`, `transitions_id: Vec<i32>` | `()` | Удаление переходов по списку id |
+| `moore_remove_automaton` | `automaton_id` | `()` | Удаление автомата из store |
 
 ## 8. Формат JFLAP (`.jff`)
-- Корень `<structure>`, тип в `<type>` (`fa`, `mealy`; для `MOORE` импорт/экспорт пока не реализован); далее `<automaton>` с `<state id name>`
+- Корень `<structure>`, тип в `<type>` (`fa`, `mealy`, `moore`); далее `<automaton>` с `<state id name>`
   (`<x>`, `<y>`, `<initial/>`, `<final/>`) и `<transition>` (`<from>`, `<to>`, `<read>`, для Мили `<transout>`).
 - FA: пустой/отсутствующий `<read>` ⇔ eps (`$`). Непустой текст читается одной меткой.
 - Мили: `<read>` и `<transout>` обязательны и содержат целые метки. `<final/>` не пишется.
+- Мур: непустой `<output>` внутри состояния, непустой `<read>` у перехода. `$` разрешён в выходе.
 - Для новых типов: добавить ветку в `core::jff::parse_jff` и в `core::api::save_automaton`, создать модуль `<type>/jff`.
 
 ## 9. Соглашения и инварианты
@@ -334,7 +344,7 @@ snake_case-аргументы Rust в **camelCase на стороне JS** (`aut
 - Тесты живут в `tests.rs` рядом с модулем (`#[cfg(test)] mod tests;`). Любое изменение логики сопровождается тестами; перед завершением — `cargo test`, `cargo clippy`, `cargo fmt`.
 - Команды регистрируются в `handler` своего домена (`core/api.rs` — `load_file`, `save_file`; `fa/api.rs` — `fa_*`; `mealy/api.rs` — `mealy_*`; `moore/api.rs` — `moore_*`); `api::route` направляет вызов по префиксу. Общие команды не должны начинаться с `fa_`/`mealy_`/`moore_`.
 - Добавление нового типа автомата: вариант в `AutomatonType` → модуль `src/<type>/{mod,types,api,jff,tests}.rs` → `mod` в `lib.rs` → `handler` домена + ветка в `api::route` → ветки в `parse_jff`/`save_automaton` → обновление фронтенда (только упомянуть!).
-- **Известная ловушка:** `fa::api::data_to_fa` вызывает `state.isFinal.unwrap()`; состояние КА с `isFinal = None` (например, `fa_add_state` без `is_final`) приведёт к панике при прогоне.
+- У состояний Мура обязателен непустой выход. Пустая входная цепочка выдаёт выход начального состояния.
 
 ## 10. Правила для ИИ-агентов
 

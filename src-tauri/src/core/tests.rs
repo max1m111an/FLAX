@@ -727,3 +727,52 @@ fn gen_multi_run_for_output_fa_uses_existing_generator() {
             .any(|s| s.contains('$') || s.chars().any(|c| !['a', 'b'].contains(&c)))
     );
 }
+
+#[test]
+fn save_automaton_dispatches_moore_serializer() {
+    let entry = crate::moore::api::create_new_moore(&make_store(), None);
+    let path = std::env::temp_dir().join(format!("flax_{}_save_moore.jff", std::process::id()));
+    save_automaton(&entry, path.to_str().unwrap()).unwrap();
+    let xml = std::fs::read_to_string(&path).unwrap();
+    std::fs::remove_file(path).unwrap();
+    assert!(xml.contains("<type>moore</type>") && xml.contains("<output>$</output>"));
+}
+
+#[test]
+fn gen_multi_run_for_output_moore_validates_and_covers_state_outputs() {
+    let store = make_store();
+    let mut entry = make_mealy_entry();
+    entry.automatonType = AutomatonType::MOORE;
+    for state in &mut entry.states {
+        state.output = Some(state.id.to_string());
+        state.isFinal = None;
+    }
+    for t in &mut entry.transitions {
+        t.output = None;
+    }
+    let id = store.insert(entry).id;
+    let inputs = gen_multi_run_for_output(&store, id).unwrap();
+    for required in ["", "b", "$", "aa", "aaa"] {
+        assert!(inputs.contains(&required.to_owned()));
+    }
+    store.modify(id, |e| e.states[1].output = None);
+    assert_eq!(
+        gen_multi_run_for_output(&store, id).unwrap_err().status,
+        400
+    );
+    store.remove(id);
+    assert_eq!(
+        gen_multi_run_for_output(&store, id).unwrap_err().status,
+        404
+    );
+}
+
+#[test]
+fn gen_multi_run_for_output_mealy_preserves_complete_fixture() {
+    let store = make_store();
+    let id = store.insert(make_mealy_entry()).id;
+    assert_eq!(
+        gen_multi_run_for_output(&store, id).unwrap(),
+        ["", "$", "a", "b", "0b", "aa", "b0", "ba", "bb", "aaa"]
+    );
+}

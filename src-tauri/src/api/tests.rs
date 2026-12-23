@@ -18,6 +18,12 @@ fn mealy_commands_route_to_mealy() {
 
 #[test]
 fn moore_commands_route_to_moore() {
+    assert_eq!(route("moore_add_state"), Route::Moore);
+    assert_eq!(route("moore_update_state"), Route::Moore);
+    assert_eq!(route("moore_remove_state"), Route::Moore);
+    assert_eq!(route("moore_run_str"), Route::Moore);
+    assert_eq!(route("moore_multi_run"), Route::Moore);
+    assert_eq!(route("moore_generate_inputs"), Route::Moore);
     assert_eq!(route("moore_create_new"), Route::Moore);
     assert_eq!(route("moore_remove_automaton"), Route::Moore);
 }

@@ -77,7 +77,7 @@ pub fn read_type(root: Node) -> String {
 /// формальный язык.
 ///
 /// Тип `fa` разбирается модулем `crate::fa::jff`, `mealy` — модулем
-/// `crate::mealy::jff`. Для всех остальных типов возвращается заглушка
+/// `crate::mealy::jff`. Тип `moore` разбирает `crate::moore::jff`. Для остальных типов возвращается заглушка
 /// [`JffParsed::Grammar`].
 pub fn parse_jff(xml: &str) -> Result<JffParsed, String> {
     let doc = roxmltree::Document::parse(xml).map_err(|e| format!("Некорректный XML: {}", e))?;
@@ -90,6 +90,10 @@ pub fn parse_jff(xml: &str) -> Result<JffParsed, String> {
         "fa" => Ok(JffParsed::Automaton(
             AutomatonType::FA,
             crate::fa::jff::parse_automaton(root)?,
+        )),
+        "moore" => Ok(JffParsed::Automaton(
+            AutomatonType::MOORE,
+            crate::moore::jff::parse_automaton(root)?,
         )),
         "mealy" => Ok(JffParsed::Automaton(
             AutomatonType::MEALY,
@@ -113,6 +117,16 @@ pub fn write_transitions_header(out: &mut String) {
 
 /// Список состояний с JFLAP-комментарием.
 pub fn write_states(out: &mut String, states: &[StateData]) {
+    write_state_list(out, states, false)
+}
+
+/// Записывает состояния Мура с выходом каждого состояния.
+pub fn write_states_with_output(out: &mut String, states: &[StateData]) {
+    write_state_list(out, states, true)
+}
+
+/// Записывает общую геометрию и зависящие от типа поля состояний.
+fn write_state_list(out: &mut String, states: &[StateData], moore: bool) {
     out.push_str("\t\t<!--The list of states.-->\n");
     for st in states {
         out.push_str(&format!(
@@ -125,7 +139,12 @@ pub fn write_states(out: &mut String, states: &[StateData]) {
         if st.isInitial {
             out.push_str("\t\t\t<initial/>\n");
         }
-        if st.isFinal.unwrap() {
+        if moore {
+            out.push_str(&format!(
+                "\t\t\t<output>{}</output>\n",
+                escape(st.output.as_deref().unwrap_or_default())
+            ));
+        } else if st.isFinal.unwrap_or(false) {
             out.push_str("\t\t\t<final/>\n");
         }
         out.push_str("\t\t</state>\n");
@@ -278,4 +297,9 @@ where
     }
 
     Ok(transitions)
+}
+
+/// Возвращает текст выхода состояния или пустую строку при отсутствии элемента.
+pub fn state_output(node: Node) -> String {
+    element_text(node, "output").unwrap_or_default()
 }

@@ -172,6 +172,29 @@ pub struct MealyLineTest {
     pub isComplete: bool,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MooreRunStep {
+    pub from: i32,
+    pub symbol: String,
+    pub to: i32,
+    pub output: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MooreRunResult {
+    pub output: String,
+    pub steps: Vec<MooreRunStep>,
+}
+
+/// Результат одной строки пакетного прогона машины Мура (без шагов).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[allow(non_snake_case)]
+pub struct MooreLineTest {
+    pub line: String,
+    pub output: String,
+    pub isComplete: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct LineTest {
