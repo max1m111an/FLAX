@@ -17,8 +17,10 @@ import { modelServiceRegistry } from "@/services/ModelServiceRegistry.ts";
 import { LineTest } from "@/types/Testing.ts";
 import { TABLE_CONFIGS } from "@/widgets/Model/ModelTesting/multiTestingConfig.tsx";
 import { compactTestInput } from "@/utils/testTokens.ts";
+import { useSnackbar } from "@/context/SnackbarContext.tsx";
 
 export default function MultiTesting() {
+    const { showSnackbar } = useSnackbar();
     const currentTab = useCurrentTab();
     const { updateTab } = useTabs();
     const [ isPlay, setIsPlay ] = useState(false);
@@ -35,7 +37,7 @@ export default function MultiTesting() {
 
     const handleOpenStep = async (line: string) => {
         try {
-            const response = await service.runStr(currentTab.id, compactTestInput(line));
+            const response = await service.runStr(currentTab.id, currentTab.type === "TURING" ? line : compactTestInput(line));
             updateTab({
                 ...currentTab,
                 testMode: "solo",
@@ -43,7 +45,7 @@ export default function MultiTesting() {
                 pendingTraces: response,
             });
         } catch (error) {
-            console.error("Ошибка при запуске пошагового теста:", error);
+            showSnackbar("error", error instanceof Error ? error.message : String(error));
         }
     };
 
@@ -53,7 +55,7 @@ export default function MultiTesting() {
             const lines = testLine?.split(/\r?\n/) || [];
             const response = await service.runMultipleStr(
                 currentTab.id,
-                lines.map(compactTestInput),
+                currentTab.type === "TURING" ? lines : lines.map(compactTestInput),
             );
             setTraces(response.map((trace: LineTest, index: number) => ({
                 ...trace,
@@ -61,7 +63,7 @@ export default function MultiTesting() {
             })));
             setIsPlay(true);
         } catch (error) {
-            console.error("Ошибка при запуске мульти-теста:", error);
+            showSnackbar("error", error instanceof Error ? error.message : String(error));
         }
         setIsLoading(false);
     };
@@ -73,7 +75,7 @@ export default function MultiTesting() {
             const response = await service.generateTestInputs(currentTab.id);
             setTestInput(response.join("\n"));
         } catch (error) {
-            console.error("Ошибка при генерации тестовых входов:", error);
+            showSnackbar("error", error instanceof Error ? error.message : String(error));
         }
     };
 

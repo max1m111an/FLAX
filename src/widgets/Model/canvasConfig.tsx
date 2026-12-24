@@ -1,5 +1,6 @@
 import { AutomatonType } from "@/types/Payloads.ts";
 import { TransitionByType, TransitionEditorEntry, TransitionModel } from "@/types/Automaton.ts";
+import { parseRule, formatRule } from "@/utils/turingRules.ts";
 import { EPS } from "@/configs/CommonConst.ts";
 
 export interface TableConfig<T extends TransitionModel> {
@@ -49,6 +50,26 @@ const inputLabels: TableConfig<TransitionByType["FA"]> = {
 };
 
 export const TABLE_CONFIGS: AutomatonConfigs = {
+    TURING: {
+        separator: "; ",
+        inlinePlaceholder: "1 0 R",
+        editorPlaceholder: "1 0 R",
+        editorHint: 'По одному правилу на строку: чтение, запись, движение (L, R, S). "" — пустая ячейка, " " — пробел.',
+        formatTransition: (t) => formatRule(t),
+        toEditorEntries: (transitions) => transitions.map(({ symbol, output, direction }) => ({ symbol, output, direction })),
+        serializeTransitionsForEditor: (transitions) => transitions.map(formatRule).join("\n"),
+        parseTransitionsForEditor: (text) => {
+            const rules = text.split("\n").filter((line) => line.trim()).map(parseRule);
+            if (new Set(rules.map((rule) => rule.symbol)).size !== rules.length) throw new Error("Повтор символа чтения");
+            return rules;
+        },
+        getComparableValue: (entries) => entries.map(formatRule).sort().join("\n"),
+        entryKey: (entry) => entry.symbol,
+        transitionKey: (transition) => transition.symbol,
+        getUpdateChanges: (t, entry) => t.output === entry.output && t.direction === entry.direction
+            ? null : { output: entry.output, direction: entry.direction },
+        serializeEntryForAdd: formatRule,
+    },
     FA: inputLabels,
     MOORE: {
         ...inputLabels,

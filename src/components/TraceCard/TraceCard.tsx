@@ -7,6 +7,25 @@ import { RunStep, RunStepMealy, Trace } from "@/types/Testing.ts";
 import { AutomatonType } from "@/types/Payloads.ts";
 import { EPS } from "@/configs/CommonConst.ts";
 
+interface TraceCellProps {
+    symbol: string;
+    output?: string;
+    statusClass?: string;
+    textClass?: string;
+}
+
+/** Показывает символ шага и его выход в общей ячейке трассы. */
+export function TraceCell({ symbol, output, statusClass, textClass }: TraceCellProps) {
+    return (
+        <div className={ clsx(styles.statesWrapper, output !== undefined && styles.statesWrapperMealy, statusClass) }>
+            <p className={ clsx(styles.state, textClass) }>{symbol}</p>
+            {output !== undefined && (
+                <p className={ clsx(styles.state, styles.stateOutput, textClass) }>{output || "\u00A0"}</p>
+            )}
+        </div>
+    );
+}
+
 interface TraceCardProps {
     traceSteps: Trace;
     currentIndex: number;
@@ -98,23 +117,8 @@ export function TraceCard({
                         : (isCurrent ? styles.stateCurrent : "");
 
                     return (
-                        <div
-                            key={ index }
-                            className={ clsx(
-                                styles.statesWrapper,
-                                hasStepOutput && styles.statesWrapperMealy,
-                                statusClass,
-                            ) }
-                        >
-                            <p className={ clsx(styles.state, textClass) }>
-                                {char}
-                            </p>
-                            {hasStepOutput && (
-                                <p className={ clsx(styles.state, styles.stateOutput, textClass) }>
-                                    {output || "\u00A0"}
-                                </p>
-                            )}
-                        </div>
+                        <TraceCell key={ index } symbol={ char } output={ hasStepOutput ? output : undefined }
+                            statusClass={ statusClass } textClass={ textClass } />
                     );
                 })}
             </div>

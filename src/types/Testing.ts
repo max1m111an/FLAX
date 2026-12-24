@@ -1,3 +1,5 @@
+import type { TuringRun, TuringLine } from "@/types/api/turing.ts";
+
 export type RunStepFA = {
     from: number;
     symbol: string;
@@ -22,11 +24,12 @@ export type LineTestMealy = {
     isComplete: boolean;
 }
 
-export type LineTest = LineTestFA | LineTestMealy
+export type LineTest = LineTestFA | LineTestMealy | TuringLine
 
 export type RunStep = RunStepFA | RunStepMealy
 
 export type Trace<T extends RunStep = RunStep> = {
+    turing?: TuringRun;
     steps: T[];
     isFinal: boolean;
 }

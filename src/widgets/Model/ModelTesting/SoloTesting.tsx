@@ -1,4 +1,6 @@
+import styles from "./ModelTestWidget.module.scss";
 import React from "react";
+import { TuringTape } from "@/components/TuringTape/TuringTape.tsx";
 import Play from "@/assets/svg/Play.svg?react";
 import FastForward from "@/assets/svg/FastForward.svg?react";
 import Back from "@/assets/svg/Back.svg?react";
@@ -49,7 +51,7 @@ export default function SoloTesting() {
 
             {isPlay && (
                 <>
-                    <div style={ { display: "flex", flexDirection: "row", gap: "8px" } }>
+                    <div className={ styles.traceControls }>
                         <Button
                             variant="control"
                             onClick={ handleStep }
@@ -64,7 +66,7 @@ export default function SoloTesting() {
                         </Button>
                     </div>
 
-                    <div style={ { display: "flex", flexDirection: "row", gap: "8px" } }>
+                    <div className={ styles.traceControls }>
                         <Button variant="control" fullWidth onClick={ handleFastForward } disabled={ currentIndex === stepCount }>
                             <FastForward />
                             До конца
@@ -77,6 +79,17 @@ export default function SoloTesting() {
                     </div>
 
                     {displayTraces.map((traceObj, i) => {
+                        if (traceObj.turing) {
+                            return (
+                                <TuringTape
+                                    key={ i }
+                                    input={ testLine }
+                                    run={ traceObj.turing }
+                                    index={ currentIndex }
+                                    states={ currentTab.automaton.states }
+                                />
+                            );
+                        }
                         return (
                             <TraceCard
                                 key={ i }

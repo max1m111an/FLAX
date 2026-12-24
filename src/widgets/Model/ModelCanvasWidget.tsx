@@ -105,6 +105,11 @@ export default function ModelCanvasWidget<K extends AutomatonType>({ automaton }
     const handleEdgeDrop = (startState: number, endState?: number) => {
         setTempEdge(null);
         if (endState === undefined) return;
+        if (type === "TURING") {
+            setTargetTransitionsPair({ from: startState, to: endState });
+            setOpenModal(true);
+            return;
+        }
         setDraftEdge({ from: startState, to: endState });
     };
 

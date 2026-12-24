@@ -1,4 +1,4 @@
-export type AutomatonType = "FA" | "MEALY" | "MOORE";
+export type AutomatonType = "FA" | "MEALY" | "MOORE" | "TURING";
 
 export interface BaseStatePayload {
     label?: string;
@@ -13,7 +13,7 @@ export interface BaseTransitionPayload {
 }
 
 export interface FAStatePayload extends BaseStatePayload {
-    type: "FA";
+    type: "FA" | "TURING";
     isFinal?: boolean;
 }
 
