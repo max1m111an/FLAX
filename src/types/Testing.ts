@@ -30,3 +30,6 @@ export type Trace<T extends RunStep = RunStep> = {
     steps: T[];
     isFinal: boolean;
 }
+
+export type RunStepMoore = RunStepMealy;
+export type LineTestMoore = LineTestMealy;

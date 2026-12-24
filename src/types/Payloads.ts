@@ -1,4 +1,4 @@
-export type AutomatonType = "FA" | "MEALY";
+export type AutomatonType = "FA" | "MEALY" | "MOORE";
 
 export interface BaseStatePayload {
     label?: string;
@@ -21,7 +21,12 @@ export interface MealyStatePayload extends BaseStatePayload {
     type: "MEALY";
 }
 
-export type StatePayload = FAStatePayload | MealyStatePayload;
+export interface MooreStatePayload extends BaseStatePayload {
+    type: "MOORE";
+    output?: string;
+}
+
+export type StatePayload = FAStatePayload | MealyStatePayload | MooreStatePayload;
 
 export interface FATransitionPayload extends BaseTransitionPayload {
     type: "FA";
@@ -34,4 +39,9 @@ export interface MealyTransitionPayload extends BaseTransitionPayload {
     outputSymbol: string;
 }
 
-export type TransitionPayload = FATransitionPayload | MealyTransitionPayload;
+export interface MooreTransitionPayload extends BaseTransitionPayload {
+    type: "MOORE";
+    symbol: string;
+}
+
+export type TransitionPayload = FATransitionPayload | MealyTransitionPayload | MooreTransitionPayload;

@@ -1,5 +1,6 @@
 import CircleDot from "@/assets/svg/CircleDot.svg?react";
 import Mealy from "@/assets/svg/Mealy.svg?react";
+import Moore from "@/assets/svg/Cat.svg?react";
 import { Model } from "@/types/Automaton.ts";
 
 
@@ -22,12 +23,12 @@ export const models: Model[] = [
         icon: Mealy,
         description: "Моделирование автомата-преобразователя с генерацией сигналов на переходах",
     },
-    /*{
+    {
         type: "MOORE",
         title: "Автомат Мура",
-        icon: Cat,
+        icon: Moore,
         description: "Моделирование автомата-преобразователя с генерацией сигналов в состояниях",
-    },*/
+    },
     /*{
         type: "GRAMMAR",
         title: "КС-грамматика",
