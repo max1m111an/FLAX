@@ -109,6 +109,10 @@ pub(crate) fn save_automaton(entry: &AutomatonData, path: &str) -> Result<(), Re
     let content = match entry.automatonType {
         AutomatonType::FA => crate::fa::jff::to_jff(entry),
         AutomatonType::MEALY => crate::mealy::jff::to_jff(entry),
+        AutomatonType::TURING => crate::turing::jff::to_jff(entry).map_err(|message| Response {
+            status: 400,
+            message,
+        })?,
         AutomatonType::MOORE => crate::moore::jff::to_jff(entry),
     };
 
@@ -463,6 +467,7 @@ pub(crate) fn gen_multi_run_for_output(
                 }
             }
         }
+        AutomatonType::TURING => crate::turing::api::inputs(&entry)?,
         AutomatonType::MOORE => {
             let model = crate::moore::api::data_to_mmr(&entry.states, &entry.transitions).map_err(
                 |err| Response {

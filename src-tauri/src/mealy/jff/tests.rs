@@ -30,20 +30,8 @@ fn mealy_data() -> AutomatonData {
             },
         ],
         transitions: vec![
-            TransitionData {
-                id: 10,
-                from: 0,
-                to: 1,
-                symbol: "a".to_string(),
-                output: Some("1".to_string()),
-            },
-            TransitionData {
-                id: 11,
-                from: 1,
-                to: 0,
-                symbol: "b".to_string(),
-                output: Some("0".to_string()),
-            },
+            TransitionData::new(10, 0, 1, "a".to_string(), Some("1".to_string())),
+            TransitionData::new(11, 1, 0, "b".to_string(), Some("0".to_string())),
         ],
     }
 }
@@ -93,13 +81,13 @@ fn serializes_input_and_output_symbols() {
 fn serializes_whole_input_and_output_labels() {
     let mut data = mealy_data();
     data.transitions.clear();
-    data.transitions.push(TransitionData {
-        id: 20,
-        from: 0,
-        to: 1,
-        symbol: "123".to_string(),
-        output: Some("01".to_string()),
-    });
+    data.transitions.push(TransitionData::new(
+        20,
+        0,
+        1,
+        "123".to_string(),
+        Some("01".to_string()),
+    ));
 
     let xml = to_jff(&data);
     assert!(xml.contains(

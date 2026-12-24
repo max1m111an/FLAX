@@ -1313,29 +1313,11 @@ fn data_to_fa_ignores_orphan_transitions() {
     ];
     let transitions = vec![
         // корректный: 0 -1-> 1
-        TransitionData {
-            id: 1,
-            from: 0,
-            to: 1,
-            symbol: "1".to_string(),
-            output: None,
-        },
+        TransitionData::new(1, 0, 1, "1".to_string(), None),
         // осиротевший: 'to' 99 не существует
-        TransitionData {
-            id: 2,
-            from: 0,
-            to: 99,
-            symbol: "1".to_string(),
-            output: None,
-        },
+        TransitionData::new(2, 0, 99, "1".to_string(), None),
         // осиротевший: 'from' 99 не существует
-        TransitionData {
-            id: 3,
-            from: 99,
-            to: 1,
-            symbol: "1".to_string(),
-            output: None,
-        },
+        TransitionData::new(3, 99, 1, "1".to_string(), None),
     ];
 
     let fa = data_to_fa(&states, &transitions).unwrap();
@@ -1578,13 +1560,7 @@ fn multi_run_state(id: i32, is_initial: bool, is_final: bool) -> StateData {
 }
 
 fn multi_run_transition(id: i32, from: i32, to: i32, symbol: String) -> TransitionData {
-    TransitionData {
-        id,
-        from,
-        to,
-        symbol,
-        output: None,
-    }
+    TransitionData::new(id, from, to, symbol, None)
 }
 
 fn multi_run_entry(states: Vec<StateData>, transitions: Vec<TransitionData>) -> AutomatonData {
@@ -1989,13 +1965,7 @@ fn fa_generate_inputs_command_path_keeps_loop_strings() {
             isFinal: Some(true),
             output: None,
         }],
-        transitions: vec![TransitionData {
-            id: 1,
-            from: 0,
-            to: 0,
-            symbol: "я".to_string(),
-            output: None,
-        }],
+        transitions: vec![TransitionData::new(1, 0, 0, "я".to_string(), None)],
     });
 
     let result = gen_multi_run_for_output(&store, entry.id).unwrap();
@@ -2251,13 +2221,7 @@ fn whole_label_entry() -> AutomatonData {
                 output: None,
             },
         ],
-        transitions: vec![TransitionData {
-            id: 10,
-            from: 0,
-            to: 1,
-            symbol: "123".to_string(),
-            output: None,
-        }],
+        transitions: vec![TransitionData::new(10, 0, 1, "123".to_string(), None)],
     }
 }
 

@@ -51,13 +51,7 @@ pub(crate) fn add_mealy_transition(
 
     let used: HashSet<i32> = entry.transitions.iter().map(|t| t.id).collect();
     let id = generate_id(&used);
-    let created = TransitionData {
-        id,
-        from,
-        to,
-        symbol: input,
-        output: Some(output),
-    };
+    let created = TransitionData::new(id, from, to, input, Some(output));
     entry.transitions.push(created.clone());
     Ok(created)
 }

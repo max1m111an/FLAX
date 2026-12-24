@@ -259,25 +259,13 @@ fn create_and_modify_full_workflow() {
 
 #[test]
 fn transition_output_is_optional_in_json() {
-    let fa = TransitionData {
-        id: 1,
-        from: 0,
-        to: 1,
-        symbol: "a".to_string(),
-        output: None,
-    };
+    let fa = TransitionData::new(1, 0, 1, "a".to_string(), None);
     let json = serde_json::to_string(&fa).unwrap();
     assert!(!json.contains("output"));
     let back: TransitionData = serde_json::from_str(&json).unwrap();
     assert_eq!(back.output, None);
 
-    let mm = TransitionData {
-        id: 2,
-        from: 0,
-        to: 1,
-        symbol: "a".to_string(),
-        output: Some("1".to_string()),
-    };
+    let mm = TransitionData::new(2, 0, 1, "a".to_string(), Some("1".to_string()));
     let json = serde_json::to_string(&mm).unwrap();
     assert!(json.contains("\"output\":\"1\""));
     let back: TransitionData = serde_json::from_str(&json).unwrap();
@@ -285,13 +273,7 @@ fn transition_output_is_optional_in_json() {
 }
 
 fn trans(id: i32, from: i32, to: i32, symbol: String) -> TransitionData {
-    TransitionData {
-        id,
-        from,
-        to,
-        symbol,
-        output: None,
-    }
+    TransitionData::new(id, from, to, symbol, None)
 }
 
 #[test]
@@ -499,13 +481,13 @@ fn save_automaton_dispatches_mealy_serializer() {
     let path = std::env::temp_dir().join(format!("flax_{}_save_mealy.jff", std::process::id()));
     let mut entry = make_store().create("Mealy".to_string(), "q0");
     entry.automatonType = crate::core::types::AutomatonType::MEALY;
-    entry.transitions = vec![TransitionData {
-        id: 1,
-        from: 0,
-        to: 0,
-        symbol: "a".to_string(),
-        output: Some("1".to_string()),
-    }];
+    entry.transitions = vec![TransitionData::new(
+        1,
+        0,
+        0,
+        "a".to_string(),
+        Some("1".to_string()),
+    )];
 
     save_automaton(&entry, path.to_str().unwrap()).unwrap();
 
@@ -585,13 +567,7 @@ fn mealy_state(id: i32, is_initial: bool) -> StateData {
 }
 
 fn mealy_trans(id: i32, from: i32, to: i32, symbol: String, output: String) -> TransitionData {
-    TransitionData {
-        id,
-        from,
-        to,
-        symbol,
-        output: Some(output),
-    }
+    TransitionData::new(id, from, to, symbol, Some(output))
 }
 
 fn make_mealy_entry() -> AutomatonData {

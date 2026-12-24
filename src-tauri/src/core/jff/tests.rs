@@ -60,7 +60,7 @@ fn mealy_type_is_parsed_as_automaton() {
 
 #[test]
 fn non_automaton_types_return_grammar_mock() {
-    for kind in ["grammar", "turing", "pda", ""] {
+    for kind in ["grammar", "pda", ""] {
         let xml = format!(
             r#"<?xml version="1.0"?><structure><type>{}</type></structure>"#,
             kind

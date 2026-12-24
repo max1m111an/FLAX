@@ -87,6 +87,10 @@ pub fn parse_jff(xml: &str) -> Result<JffParsed, String> {
     }
 
     match read_type(root).as_str() {
+        "turing" => Ok(JffParsed::Automaton(
+            AutomatonType::TURING,
+            crate::turing::jff::parse_automaton(root)?,
+        )),
         "fa" => Ok(JffParsed::Automaton(
             AutomatonType::FA,
             crate::fa::jff::parse_automaton(root)?,
@@ -134,7 +138,9 @@ pub fn write_states(out: &mut String, states: &[StateData], kind: AutomatonType)
                 "\t\t\t<output>{}</output>\n",
                 escape(st.output.as_deref().unwrap_or_default())
             ));
-        } else if matches!(kind, AutomatonType::FA) && st.isFinal.unwrap_or(false) {
+        } else if matches!(kind, AutomatonType::FA | AutomatonType::TURING)
+            && st.isFinal.unwrap_or(false)
+        {
             out.push_str("\t\t\t<final/>\n");
         }
         out.push_str("\t\t</state>\n");
@@ -222,7 +228,7 @@ pub fn parse_states(automaton: Node, kind: AutomatonType) -> Result<Vec<StateDat
             x,
             y,
             isInitial: is_initial,
-            isFinal: matches!(kind, AutomatonType::FA).then_some(is_final),
+            isFinal: matches!(kind, AutomatonType::FA | AutomatonType::TURING).then_some(is_final),
             output: None,
         });
     }
@@ -277,13 +283,7 @@ where
 
         let id = generate_id(&used);
         used.insert(id);
-        transitions.push(TransitionData {
-            id,
-            from,
-            to,
-            symbol,
-            output,
-        });
+        transitions.push(TransitionData::new(id, from, to, symbol, output));
     }
 
     Ok(transitions)
