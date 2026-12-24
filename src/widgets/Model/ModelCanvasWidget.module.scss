@@ -8,3 +8,12 @@
   background-size: 24px 24px;
   background-color: var(--bg-base);
 }
+.draftState {
+  position: absolute;
+  z-index: 1;
+}
+.outputForm {
+  display: grid;
+  gap: 12px;
+  color: var(--text-primary);
+}

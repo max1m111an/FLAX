@@ -17,6 +17,7 @@ export const useStateActions = () => {
         showSnackbar("error",`API сервис для автомата типа ${currentTab.type} не найден`);
         return {
             handleFinalChange: async () => {},
+            handleOutputChange: async () => {},
             handleNameChange: async () => {},
             handleXChange: async () => {},
             handleYChange: async () => {},
@@ -43,7 +44,7 @@ export const useStateActions = () => {
         });
     };
 
-    const addState = async (x: number, y: number) => {
+    const addState = async (x: number, y: number, output?: string) => {
         const nextLabel = getNextStateLabel(currentTab.automaton.states);
         const payload: StatePayload = {
             type: currentTab.type,
@@ -51,7 +52,7 @@ export const useStateActions = () => {
             x,
             y,
             isInitial: false,
-            isFinal: false,
+            ...(currentTab.type === "MOORE" ? { output } : { isFinal: false }),
         } as StatePayload;
 
         try {
@@ -192,6 +193,9 @@ export const useStateActions = () => {
 
     };
 
+    const handleOutputChange = (id: number, output: string) =>
+        fetchUpdateState(currentTab.id, id, { type: "MOORE", output });
+
     const handleFinalChange = async (isFinal: boolean, stateId: number | undefined) => {
         if (!currentTab) return;
         if (stateId === undefined || stateId === null) return;
@@ -231,5 +235,5 @@ export const useStateActions = () => {
         await fetchUpdateState(currentTab.id, selectedStateId, payload);
     };
 
-    return { handleFinalChange, handleNameChange, handleXChange, handleYChange, handleInitialChange, addState, removeState, saveStatePosition, moveStateLocal };
+    return { handleOutputChange, handleFinalChange, handleNameChange, handleXChange, handleYChange, handleInitialChange, addState, removeState, saveStatePosition, moveStateLocal };
 };

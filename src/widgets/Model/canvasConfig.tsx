@@ -25,28 +25,41 @@ export type AutomatonConfigs = {
     [K in AutomatonType]: TableConfig<TransitionByType[K]>;
 };
 
-export const TABLE_CONFIGS: AutomatonConfigs = {
-    FA: {
-        separator: " ",
-        inlinePlaceholder: "a bc d",
-        editorPlaceholder: "a bc d",
-        editorHint: "Переходы через пробел или с новой строки. eps — «$».",
-        formatTransition: (t) => t.symbol,
-        toEditorEntries: (transitions) =>
-            transitions.map((t) => ({ symbol: t.symbol })),
-        serializeTransitionsForEditor: (transitions) =>
-            transitions.map((t) => t.symbol).join(" "),
-        parseTransitionsForEditor: (value) => {
-            const symbols = value.split(/\s+/).filter((symbol) => symbol !== "");
+const inputLabels: TableConfig<TransitionByType["FA"]> = {
+    separator: " ",
+    inlinePlaceholder: "a bc d",
+    editorPlaceholder: "a bc d",
+    editorHint: "Переходы через пробел или с новой строки. eps — «$».",
+    formatTransition: (t) => t.symbol,
+    toEditorEntries: (transitions) =>
+        transitions.map((t) => ({ symbol: t.symbol })),
+    serializeTransitionsForEditor: (transitions) =>
+        transitions.map((t) => t.symbol).join(" "),
+    parseTransitionsForEditor: (value) => {
+        const symbols = value.split(/\s+/).filter((symbol) => symbol !== "");
 
-            return Array.from(new Set(symbols)).map((symbol) => ({ symbol }));
+        return Array.from(new Set(symbols)).map((symbol) => ({ symbol }));
+    },
+    getComparableValue: (entries) =>
+        entries.map((entry) => entry.symbol).sort().join("\n"),
+    entryKey: (entry) => entry.symbol,
+    transitionKey: (transition) => transition.symbol,
+    getUpdateChanges: () => null,
+    serializeEntryForAdd: (entry) => entry.symbol,
+};
+
+export const TABLE_CONFIGS: AutomatonConfigs = {
+    FA: inputLabels,
+    MOORE: {
+        ...inputLabels,
+        editorHint: "Входные метки через пробел или с новой строки. eps запрещён.",
+        parseTransitionsForEditor: (value) => {
+            const entries = inputLabels.parseTransitionsForEditor(value);
+            if (entries.some((entry) => entry.symbol === EPS)) {
+                throw new Error("Машина Мура не поддерживает eps-переходы");
+            }
+            return entries;
         },
-        getComparableValue: (entries) =>
-            entries.map((entry) => entry.symbol).sort().join("\n"),
-        entryKey: (entry) => entry.symbol,
-        transitionKey: (transition) => transition.symbol,
-        getUpdateChanges: () => null,
-        serializeEntryForAdd: (entry) => entry.symbol,
     },
     MEALY: {
         separator: " ",

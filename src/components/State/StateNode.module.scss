@@ -40,6 +40,7 @@
 }
 
 .traceSuccess {
+  --badge-fill: var(--green-main);
   border-color: var(--green-main);
   background-color: var(--green-bg);
   color: var(--green-main);
@@ -47,6 +48,7 @@
 }
 
 .traceError {
+  --badge-fill: var(--red-main);
   border-color: var(--red-main);
   background-color: var(--red-bg);
   color: var(--red-main);
@@ -66,4 +68,23 @@
 
 .selected {
   box-shadow: 0 0 32px var(--accent-primary), 0 0 16px var(--accent-secondary);
+}
+
+.outputBadge {
+  position: absolute;
+  top: -3px;
+  right: -4px;
+  min-width: 22px;
+  max-width: 76px;
+  height: 22px;
+  box-sizing: border-box;
+  padding: 0 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
+  font-size: 13px;
+  line-height: 22px;
+  border-radius: 3px;
+  background: var(--badge-fill, var(--accent-primary));
+  color: var(--output-ink);
 }

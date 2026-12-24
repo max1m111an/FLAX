@@ -23,8 +23,11 @@ export function TraceCard({
     currentAutomaton,
     type,
 }: TraceCardProps) {
-    const isMealy = type === "MEALY";
+    const hasStepOutput = type !== "FA";
     const steps = traceSteps.steps ?? [];
+    const initialMooreState = currentAutomaton.automatonType === "MOORE"
+        ? currentAutomaton.states.find((state) => state.isInitial)
+        : undefined;
     const initialStateId = currentAutomaton.states.find((s) => s.isInitial)?.id;
     const traceSymbols = steps
         .filter((step) => step.symbol !== EPS)
@@ -70,13 +73,19 @@ export function TraceCard({
             </div>
 
             <div className={ styles.lineStateWrapper }>
+                {initialMooreState && (
+                    <div className={ clsx(styles.statesWrapper, styles.statesWrapperMealy, styles.statesWrapperSuccess) }>
+                        <p className={ clsx(styles.state, styles.stateSuccess) }>λ</p>
+                        <p className={ clsx(styles.state, styles.stateOutput, styles.stateSuccess) }>{initialMooreState.output}</p>
+                    </div>
+                )}
                 {traceSymbols.map((char, index) => {
                     const isActiveForTrace = index <= totalRealConsumed;
                     const isPassed = index < currentIndex && isActiveForTrace;
                     const isCurrent = index === currentIndex && isActiveForTrace;
                     const isOk = index < totalRealConsumed;
 
-                    const mealyStep = isMealy
+                    const mealyStep = hasStepOutput
                         ? steps.filter((s) => s.symbol !== EPS)[index] as RunStepMealy | undefined
                         : undefined;
                     const output = isPassed ? (mealyStep?.output ?? "—") : "";
@@ -93,14 +102,14 @@ export function TraceCard({
                             key={ index }
                             className={ clsx(
                                 styles.statesWrapper,
-                                isMealy && styles.statesWrapperMealy,
+                                hasStepOutput && styles.statesWrapperMealy,
                                 statusClass,
                             ) }
                         >
                             <p className={ clsx(styles.state, textClass) }>
                                 {char}
                             </p>
-                            {isMealy && (
+                            {hasStepOutput && (
                                 <p className={ clsx(styles.state, styles.stateOutput, textClass) }>
                                     {output || "\u00A0"}
                                 </p>
@@ -127,10 +136,19 @@ export function TraceCard({
                 )}
             </div>
 
-            {visibleSteps.length > 0 && (
+            {(initialMooreState || visibleSteps.length > 0) && (
                 <div className={ styles.wrapper }>
                     <p className={ styles.positionLbl }>История</p>
 
+                    {initialMooreState && (
+                        <div className={ clsx(styles.historyCard, styles.historyCardSuccess) }>
+                            <span className={ styles.historyActive }>0.</span>
+                            <span className={ styles.historyState }>{initialMooreState.label}<ArrowRightToLine /></span>
+                            <span className={ clsx(styles.historySymbol, styles.historyMealy) }>
+                                λ <ArrowRight /> {initialMooreState.output}
+                            </span>
+                        </div>
+                    )}
                     {visibleSteps.map((step, index) => {
                         const prevStep = index > 0 ? visibleSteps[index - 1] : undefined;
                         const isOk = step !== undefined;
@@ -151,7 +169,7 @@ export function TraceCard({
                                 ) }
                             >
                                 <span className={ styles.historyActive }>{index + 1}.</span>
-                                {(type === "FA" || isMealy) && (
+                                {(type === "FA" || hasStepOutput) && (
                                     <span className={ styles.historyState }>
                                         {currentAutomaton.states.find((n) => n.id === fromNodeId)?.label || "—"}
                                         <ArrowRight />
@@ -166,7 +184,7 @@ export function TraceCard({
                                         {symbolLabel}
                                     </span>
                                 )}
-                                {type === "MEALY" && (
+                                {hasStepOutput && (
                                     <span className={ clsx(styles.historySymbol, styles.historyMealy) }>
                                         {symbolLabel}
                                         <ArrowRight />

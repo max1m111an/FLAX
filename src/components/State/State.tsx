@@ -8,6 +8,7 @@ import { ActiveControl } from "@/types/Tabs.ts";
 interface StateProps {
     id: number;
     label: string;
+    output?: string;
     initialPosition?: { x: number; y: number };
     isInitial?: boolean;
     isFinal?: boolean;
@@ -33,6 +34,7 @@ export function State(
         isFinal,
         isInitial,
         label,
+        output,
         initialPosition = { x: 0, y: 0 },
         onStartEdge,
         onMoveEdge,
@@ -200,6 +202,10 @@ export function State(
                 onContextMenu={ onContextMenu }
             >
                 {label}
+                {output !== undefined && (
+                    <span className={ styles.outputBadge } title={ `Выход: ${output}` }
+                        aria-label={ `Выход: ${output}` }>{output}</span>
+                )}
             </div>
         </div>
     );

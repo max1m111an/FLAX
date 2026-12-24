@@ -14,6 +14,41 @@ export interface TableConfig {
     renderResultCell: (trace: LineTest) => React.ReactNode;
 }
 
+const outputTable: TableConfig = {
+    header: "Вывод",
+    getRowClass: (trace) => {
+        if (!isMealy(trace)) return "";
+        return trace.isComplete ? styles.rowAccepted : styles.rowRejected;
+    },
+    renderInputCell: (trace) => {
+        if (!isMealy(trace)) return null;
+
+        const textClass = trace.isComplete ? styles.charSuccess : styles.charError;
+        const tokens = splitTestInput(trace.line);
+
+        return (
+            <div className={ styles.charCell }>
+                {tokens.map((token, index) => (
+                    <span key={ index } className={ clsx(styles.resultChar, textClass) }>
+                        {token}
+                    </span>
+                ))}
+            </div>
+        );
+    },
+    renderResultCell: (trace) => {
+        if (!isMealy(trace)) return null;
+
+        const statusClass = trace.isComplete ? styles.statusAccepted : styles.statusRejected;
+
+        return (
+            <td className={ clsx(styles.tableCell, statusClass) }>
+                {trace.output || "-"}
+            </td>
+        );
+    },
+};
+
 export const TABLE_CONFIGS: Record<string, TableConfig> = {
     FA: {
         header: "Статус",
@@ -47,38 +82,6 @@ export const TABLE_CONFIGS: Record<string, TableConfig> = {
             );
         },
     },
-    MEALY: {
-        header: "Вывод",
-        getRowClass: (trace) => {
-            if (!isMealy(trace)) return "";
-            return trace.isComplete ? styles.rowAccepted : styles.rowRejected;
-        },
-        renderInputCell: (trace) => {
-            if (!isMealy(trace)) return null;
-
-            const textClass = trace.isComplete ? styles.charSuccess : styles.charError;
-            const tokens = splitTestInput(trace.line);
-
-            return (
-                <div className={ styles.charCell }>
-                    {tokens.map((token, index) => (
-                        <span key={ index } className={ clsx(styles.resultChar, textClass) }>
-                            {token}
-                        </span>
-                    ))}
-                </div>
-            );
-        },
-        renderResultCell: (trace) => {
-            if (!isMealy(trace)) return null;
-
-            const statusClass = trace.isComplete ? styles.statusAccepted : styles.statusRejected;
-
-            return (
-                <td className={ clsx(styles.tableCell, statusClass) }>
-                    {trace.output || "-"}
-                </td>
-            );
-        },
-    },
+    MEALY: outputTable,
+    MOORE: outputTable,
 };

@@ -127,9 +127,13 @@ const buildTraceHighlights = (
     consumed: number,
     transitions: TransitionModel[],
     initialStateId?: number,
+    highlightInitial = false,
 ): { states: TraceHighlight[] | null; transitions: TraceHighlight[] | null } => {
     if (consumed <= 0) {
-        return { states: null, transitions: null };
+        const states: TraceHighlight[] | null = highlightInitial && activeTraces.length && initialStateId !== undefined
+            ? [ { id: initialStateId, status: "success" } ]
+            : null;
+        return { states, transitions: null };
     }
 
     const stateMap = new Map<number, "success" | "error">();
@@ -187,17 +191,19 @@ export function useTesting () {
         : splitTestInput(testLine).length;
     const service = modelServiceRegistry.getService(currentTab.type);
 
-    const applyHighlights = (consumed: number, activeTraces: { steps: RunStep[]; isFinal: boolean }[]) => {
+    const applyHighlights = (consumed: number, activeTraces: Trace[], clearPending = false) => {
         const initialId = currentTab.automaton.states.find((s) => s.isInitial)?.id;
         const { states, transitions } = buildTraceHighlights(
             activeTraces,
             consumed,
             currentTab.automaton.transitions,
             initialId,
+            currentTab.type === "MOORE",
         );
 
         updateTab({
             ...currentTab,
+            ...(clearPending && { pendingTestLine: null, pendingTraces: null }),
             selectedState: states,
             selectedTransition: transitions,
             selectedNodeId: null,
@@ -208,17 +214,12 @@ export function useTesting () {
         if (initializedTabIdRef.current === currentTab.id) return;
         initializedTabIdRef.current = currentTab.id;
 
-        if (currentTab.pendingTestLine && currentTab.pendingTraces && currentTab.pendingTraces.length > 0) {
+        if (currentTab.pendingTestLine != null && currentTab.pendingTraces && currentTab.pendingTraces.length > 0) {
             setTestLine(currentTab.pendingTestLine.split("\n")[0]);
             setTraces(currentTab.pendingTraces);
             setCurrentIndex(0);
             setIsPlay(true);
-            applyHighlights(0, currentTab.pendingTraces);
-            updateTab({
-                ...currentTab,
-                pendingTestLine: null,
-                pendingTraces: null,
-            });
+            applyHighlights(0, currentTab.pendingTraces, true);
         } else {
             setIsPlay(false);
             setCurrentIndex(0);
@@ -229,7 +230,7 @@ export function useTesting () {
     }, [ currentTab?.id ]);
 
     const handlePlay = async () => {
-        if (!testLine || !service) return;
+        if ((!testLine && currentTab.type !== "MOORE") || !service) return;
 
         try {
             const response = await service.runStr(currentTab.automaton.id, compactTestInput(testLine));

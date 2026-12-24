@@ -30,7 +30,13 @@ export interface TransitionMealyModel extends BaseTransitionModel {
     output: string;
 }
 
-export type StateModel = StateFAModel | StateMealyModel;
+export interface StateMooreModel extends BaseStateModel {
+    output: string;
+}
+
+export type TransitionMooreModel = TransitionFAModel;
+
+export type StateModel = StateFAModel | StateMealyModel | StateMooreModel;
 export type TransitionModel = TransitionFAModel | TransitionMealyModel;
 
 /**
@@ -45,11 +51,13 @@ export interface TransitionEditorEntry {
 export interface TransitionByType {
     FA: TransitionFAModel;
     MEALY: TransitionMealyModel;
+    MOORE: TransitionMooreModel;
 }
 
 interface StateByType {
     FA: StateFAModel;
     MEALY: StateMealyModel;
+    MOORE: StateMooreModel;
 }
 
 export interface BaseAutomatonModel<K extends AutomatonType> {
@@ -60,6 +68,7 @@ export interface BaseAutomatonModel<K extends AutomatonType> {
     transitions: TransitionByType[K][];
 }
 
+export type MooreAutomatonModel = BaseAutomatonModel<"MOORE">;
 export type FAAutomatonModel = BaseAutomatonModel<"FA">;
 export type MealyAutomatonModel = BaseAutomatonModel<"MEALY">;
 export type AutomatonModel<K extends AutomatonType = AutomatonType> = {

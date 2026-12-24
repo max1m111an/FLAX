@@ -20,7 +20,7 @@
 Вся вычислительная логика и хранение автоматов находятся на бэкенде. Фронтенд вызывает
 его через `invoke` из `@tauri-apps/api/core`.
 
-Поддерживаемые типы моделей: `FA` (конечный автомат), `MEALY` (машина Мили).
+Поддерживаемые типы моделей: `FA` (конечный автомат), `MEALY` (машина Мили), `MOORE` (машина Мура).
 `AT` (машина Тьюринга), `MOORE`, `GRAMMAR` есть в каталоге моделей (`data/Models.ts`),
 но сервисов для них пока нет.
 
@@ -136,7 +136,7 @@ src/
 ```
 Компонент / виджет
    → хук (useStateActions, useTransitionAction, useTesting) или TabsContext
-      → сервис (modelServiceRegistry.getService(type) → faService | mealyService; jffService)
+      → сервис (modelServiceRegistry.getService(type) → faService | mealyService | mooreService; jffService)
          → api (call | jffAPI) → invoke("<команда>", { camelCase-аргументы })
             → Rust (src-tauri)
 ```
@@ -299,7 +299,7 @@ FA вводится через пробелы или переносы строк
 (число символов) пересчитывается в число поглощённых цепочек через `countConsumedTokens`.
 
 ### 7.4. Payload-ы и вкладки
-- `types/Payloads.ts`: `AutomatonType = "FA" | "MEALY"`;
+- `types/Payloads.ts`: `AutomatonType = "FA" | "MEALY" | "MOORE"`;
   `FAStatePayload` / `MealyStatePayload` и `FATransitionPayload` / `MealyTransitionPayload`
   с дискриминатором `type`.
 - `types/Tabs.ts`: `BaseTab { id, title, type, isSaved, savedPath, icon }`;
@@ -333,6 +333,13 @@ snake_case-параметрами Rust (`automatonId` → `automaton_id`, `newSy
 Удаление состояния автоматически удаляет связанные переходы на бэкенде.
 Мили требует полные пары входа и выхода. При сбое в группе сервис пытается
 отменить добавление переходов, созданных этим вызовом.
+
+### Машина Мура
+
+`api/mooreCommands.ts` и `types/api/moore.ts` описывают 11 команд. `mooreService` зарегистрирован для `MOORE`.
+Начальное q0 получает выход `$`. При создании вершины на холсте появляется её кружок с будущей меткой, а по центру сверху открывается поле ввода выхода: центр поля совпадает с верхней точкой кружка (placeholder — пример заполнения `0 a bb`). Enter или потеря фокуса сохраняют непустой выход, Escape отменяет создание.
+Контекстное меню позволяет изменить выход. На холсте он виден в оранжевом квадрате сверху справа.
+Переходы содержат только входные метки. В пошаговом прогоне λ обозначает позицию 0. В позиции и истории рядом с λ показан выход начального состояния. Квадрат выхода повторяет зелёную или красную подсветку вершины.
 
 ## 9. Правила для ИИ-агентов
 

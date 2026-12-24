@@ -1,3 +1,5 @@
+import { Modal } from "@/components/Modal/Modal.tsx";
+import { Button } from "@/components/ui/Button/Button.tsx";
 import { State } from "@/components/State/State.tsx";
 import React, { useCallback, useMemo, useRef, useState } from "react";
 import Transition from "@/components/Edge/Transition.tsx";
@@ -14,11 +16,17 @@ import { AutomatonType } from "@/types/Payloads.ts";
 import { useTransitionAction } from "@/hooks/useTransitionAction.tsx";
 import { TABLE_CONFIGS } from "@/widgets/Model/canvasConfig.tsx";
 import { EditTransitionsModal } from "@/widgets/Model/EditTransitionsModal.tsx";
+import { getNextStateLabel } from "@/utils/generateLabels.ts";
+import stateStyles from "@/components/State/StateNode.module.scss";
 
 export default function ModelCanvasWidget<K extends AutomatonType>({ automaton }: { automaton: AutomatonModel<K> }) {
     const currentTab = useCurrentTab();
     const type: K = automaton.automatonType;
     const { separator, formatTransition, inlinePlaceholder } = TABLE_CONFIGS[type];
+
+    const [ draftState, setDraftState ] = useState<{ x: number; y: number } | null>(null);
+    const [ editingOutputId, setEditingOutputId ] = useState<number | null>(null);
+    const [ output, setOutput ] = useState("");
 
     const [ openModal, setOpenModal ] = useState<boolean>(false);
     const [ targetTransitionsPair, setTargetTransitionsPair ] = useState<{ from: number; to: number } | null>(null);
@@ -34,7 +42,7 @@ export default function ModelCanvasWidget<K extends AutomatonType>({ automaton }
     } | null>(null);
 
     const { setMenuState } = useContextMenu();
-    const { handleFinalChange, handleInitialChange, handleNameChange, addState, removeState, saveStatePosition, moveStateLocal } = useStateActions();
+    const { handleOutputChange, handleFinalChange, handleInitialChange, handleNameChange, addState, removeState, saveStatePosition, moveStateLocal } = useStateActions();
     const { addTransition, removeTransition, applyTransitionsEdit } = useTransitionAction();
 
     const canvasRef = useRef<HTMLDivElement | null>(null);
@@ -87,7 +95,11 @@ export default function ModelCanvasWidget<K extends AutomatonType>({ automaton }
             e.clientY - rect.top - NODE_RADIUS,
         );
 
-        addState(x, y);
+        if (type === "MOORE") {
+            setDraftState({ x, y });
+        } else {
+            addState(x, y);
+        }
     };
 
     const handleEdgeDrop = (startState: number, endState?: number) => {
@@ -151,6 +163,14 @@ export default function ModelCanvasWidget<K extends AutomatonType>({ automaton }
                         Начальное
                         {clickedState.isInitial && <Mark />}
                     </ContextMenuItem>
+                    {"output" in clickedState && (
+                        <ContextMenuItem onClick={ () => {
+                            setOutput(clickedState.output);
+                            setEditingOutputId(clickedState.id);
+                        } }>
+                            Изменить выход
+                        </ContextMenuItem>
+                    )}
                     {"isFinal" in clickedState && (
                         <ContextMenuItem onClick={ () => handleFinalChange(!isFinal, clickedState.id) }>
                             Финальное
@@ -186,7 +206,7 @@ export default function ModelCanvasWidget<K extends AutomatonType>({ automaton }
             ref={ canvasRef }
             className={ styles.modelCanvasWrapper }
             onClick={ (e) => {
-                if (currentTab.activeControl === "node") {
+                if (currentTab.activeControl === "node" && e.currentTarget.contains(e.target as Node)) {
                     handleAddState(e);
                 }
             } }
@@ -194,6 +214,7 @@ export default function ModelCanvasWidget<K extends AutomatonType>({ automaton }
             {automaton.states.map((state) => (
                 <State
                     label={ state.label }
+                    output={ "output" in state ? state.output : undefined }
                     initialPosition={ { x: state.x, y: state.y } }
                     isInitial={ state.isInitial }
                     isFinal={ "isFinal" in state ? state.isFinal : false }
@@ -390,6 +411,63 @@ export default function ModelCanvasWidget<K extends AutomatonType>({ automaton }
                 );
             })())}
 
+            {draftState && (
+                <>
+                    <div
+                        className={ styles.draftState }
+                        style={ {
+                            left: draftState.x,
+                            top: draftState.y,
+                        } }
+                        onClick={ (e) => e.stopPropagation() }
+                    >
+                        <div className={ stateStyles.stateNode }>
+                            {getNextStateLabel(automaton.states)}
+                        </div>
+                    </div>
+                    <Textfield
+                        autoFocus
+                        onEdge
+                        aria-label="Выход состояния"
+                        placeholder="0 a bb"
+                        style={ {
+                            position: "absolute",
+                            left: `clamp(64px, ${draftState.x + NODE_RADIUS}px, 100% - 64px)`,
+                            top: draftState.y,
+                            transform: "translate(-50%, -50%)",
+                        } }
+                        onClick={ (e) => e.stopPropagation() }
+                        onKeyDown={ (e) => {
+                            if (e.nativeEvent.isComposing || (e.key !== "Enter" && e.key !== "Escape")) return;
+                            e.preventDefault();
+                            if (e.key === "Escape") e.currentTarget.value = "";
+                            e.currentTarget.blur();
+                        } }
+                        onBlur={ (e) => {
+                            const value = e.currentTarget.value;
+                            setDraftState(null);
+                            if (value.length > 0) addState(draftState.x, draftState.y, value);
+                        } }
+                    />
+                </>
+            )}
+            {editingOutputId !== null && (
+                <Modal isOpen onClose={ () => setEditingOutputId(null) }>
+                    <form className={ styles.outputForm } onSubmit={ (e) => {
+                        e.preventDefault();
+                        if (!output.length) return;
+                        handleOutputChange(editingOutputId, output);
+                        setEditingOutputId(null);
+                    } }>
+                        <label htmlFor="moore-state-output">Выход состояния</label>
+                        <Textfield id="moore-state-output" autoFocus required value={ output }
+                            onChange={ (e) => setOutput(e.target.value) } />
+                        <Button type="submit" disabled={ !output.length }>
+                            Сохранить
+                        </Button>
+                    </form>
+                </Modal>
+            )}
             <EditTransitionsModal
                 isOpen={ openModal }
                 type={ type }
