@@ -82,34 +82,10 @@ fn even_a_data() -> AutomatonData {
             },
         ],
         transitions: vec![
-            TransitionData {
-                id: 1,
-                from: 0,
-                to: 1,
-                symbol: "a".to_string(),
-                output: None,
-            },
-            TransitionData {
-                id: 2,
-                from: 1,
-                to: 0,
-                symbol: "a".to_string(),
-                output: None,
-            },
-            TransitionData {
-                id: 3,
-                from: 0,
-                to: 0,
-                symbol: "b".to_string(),
-                output: None,
-            },
-            TransitionData {
-                id: 4,
-                from: 1,
-                to: 1,
-                symbol: "b".to_string(),
-                output: None,
-            },
+            TransitionData::new(1, 0, 1, "a".to_string(), None),
+            TransitionData::new(2, 1, 0, "a".to_string(), None),
+            TransitionData::new(3, 0, 0, "b".to_string(), None),
+            TransitionData::new(4, 1, 1, "b".to_string(), None),
         ],
     }
 }
@@ -165,13 +141,8 @@ fn serializes_transitions() {
 #[test]
 fn epsilon_transition_written_as_empty_read() {
     let mut data = even_a_data();
-    data.transitions.push(TransitionData {
-        id: 5,
-        from: 0,
-        to: 1,
-        symbol: "$".to_string(),
-        output: None,
-    });
+    data.transitions
+        .push(TransitionData::new(5, 0, 1, "$".to_string(), None));
 
     let xml = to_jff(&data);
     assert!(xml.contains("\t\t\t<read></read>"));
@@ -182,13 +153,8 @@ fn epsilon_transition_written_as_empty_read() {
 fn whole_transition_label_is_written_as_single_read() {
     let mut data = even_a_data();
     data.transitions.clear();
-    data.transitions.push(TransitionData {
-        id: 20,
-        from: 0,
-        to: 1,
-        symbol: "123".to_string(),
-        output: None,
-    });
+    data.transitions
+        .push(TransitionData::new(20, 0, 1, "123".to_string(), None));
 
     let xml = to_jff(&data);
     assert!(xml.contains("\t\t\t<read>123</read>"));
@@ -240,13 +206,9 @@ fn writes_example_files_to_target() {
     let dfa = to_jff(&even_a_data());
 
     let mut fa_data = even_a_data();
-    fa_data.transitions.push(TransitionData {
-        id: 5,
-        from: 0,
-        to: 1,
-        symbol: "$".to_string(),
-        output: None,
-    });
+    fa_data
+        .transitions
+        .push(TransitionData::new(5, 0, 1, "$".to_string(), None));
     let fa = to_jff(&fa_data);
 
     let out_dir = Path::new(env!("CARGO_MANIFEST_DIR"))

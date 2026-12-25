@@ -7,7 +7,27 @@ import { RunStep, RunStepMealy, Trace } from "@/types/Testing.ts";
 import { AutomatonType } from "@/types/Payloads.ts";
 import { EPS } from "@/configs/CommonConst.ts";
 
+interface TraceCellProps {
+    symbol: string;
+    output?: string;
+    statusClass?: string;
+    textClass?: string;
+}
+
+/** Показывает символ шага и его выход в общей ячейке трассы. */
+export function TraceCell({ symbol, output, statusClass, textClass }: TraceCellProps) {
+    return (
+        <div className={ clsx(styles.statesWrapper, output !== undefined && styles.statesWrapperMealy, statusClass) }>
+            <p className={ clsx(styles.state, textClass) }>{symbol}</p>
+            {output !== undefined && (
+                <p className={ clsx(styles.state, styles.stateOutput, textClass) }>{output || "\u00A0"}</p>
+            )}
+        </div>
+    );
+}
+
 interface TraceCardProps {
+    branchNumber: number;
     traceSteps: Trace;
     currentIndex: number;
     currentAutomaton: AutomatonModel;
@@ -18,6 +38,7 @@ interface TraceCardProps {
  * Карточка пошагового прогона одной ветки автомата.
  */
 export function TraceCard({
+    branchNumber,
     traceSteps,
     currentIndex,
     currentAutomaton,
@@ -65,6 +86,10 @@ export function TraceCard({
 
     return (
         <div className={ styles.wrapper }>
+            <div className={ styles.stateStatusWrapper }>
+                <strong className={ styles.branchTitle }>Ветвь {branchNumber}</strong>
+                <p className={ styles.stateLbl }>Состояние: {currentStateLabel || "—"}</p>
+            </div>
             <div className={ styles.titleStepWrapper }>
                 <p className={ styles.positionLbl }>Позиция</p>
                 <p className={ styles.stepLbl }>
@@ -98,46 +123,20 @@ export function TraceCard({
                         : (isCurrent ? styles.stateCurrent : "");
 
                     return (
-                        <div
-                            key={ index }
-                            className={ clsx(
-                                styles.statesWrapper,
-                                hasStepOutput && styles.statesWrapperMealy,
-                                statusClass,
-                            ) }
-                        >
-                            <p className={ clsx(styles.state, textClass) }>
-                                {char}
-                            </p>
-                            {hasStepOutput && (
-                                <p className={ clsx(styles.state, styles.stateOutput, textClass) }>
-                                    {output || "\u00A0"}
-                                </p>
-                            )}
-                        </div>
+                        <TraceCell key={ index } symbol={ char } output={ hasStepOutput ? output : undefined }
+                            statusClass={ statusClass } textClass={ textClass } />
                     );
                 })}
             </div>
 
-            <div className={ styles.stateStatusWrapper }>
-                <p className={ styles.stateLbl }>
-                    Состояние: {currentStateLabel || "—"}
+            {showTraceStatus && (
+                <p className={ clsx(styles.stateLbl, isAccepted ? styles.stateLblAccepted : styles.stateLblRejected) }>
+                    {isAccepted ? "Принято" : "Отклонено"}
                 </p>
-                {showTraceStatus && (
-                    <p
-                        className={ clsx(
-                            styles.stateLbl,
-                            isAccepted && styles.stateLblAccepted,
-                            !isAccepted && styles.stateLblRejected,
-                        ) }
-                    >
-                        {isAccepted ? "Принято" : "Отклонено"}
-                    </p>
-                )}
-            </div>
+            )}
 
             {(initialMooreState || visibleSteps.length > 0) && (
-                <div className={ styles.wrapper }>
+                <div className={ styles.history }>
                     <p className={ styles.positionLbl }>История</p>
 
                     {initialMooreState && (

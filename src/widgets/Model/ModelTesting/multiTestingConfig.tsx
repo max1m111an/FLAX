@@ -1,3 +1,4 @@
+import { outcomes } from "@/utils/turingRules.ts";
 import React from "react";
 import clsx from "clsx";
 import styles from "./ModelTestWidget.module.scss";
@@ -50,6 +51,12 @@ const outputTable: TableConfig = {
 };
 
 export const TABLE_CONFIGS: Record<string, TableConfig> = {
+    TURING: {
+        header: "Результат",
+        getRowClass: (trace) => "outcome" in trace && trace.outcome === "accepted" ? styles.rowAccepted : "",
+        renderInputCell: (trace) => <code>{JSON.stringify(trace.line)}</code>,
+        renderResultCell: (trace) => "outcome" in trace && <td>{outcomes[trace.outcome]} · {trace.stepCount}</td>,
+    },
     FA: {
         header: "Статус",
         getRowClass: (trace) => {

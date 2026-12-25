@@ -54,7 +54,7 @@ impl AutomatonStore {
         initial_label: &str,
         kind: AutomatonType,
     ) -> AutomatonData {
-        let is_final = matches!(kind, AutomatonType::FA).then_some(false);
+        let is_final = matches!(kind, AutomatonType::FA | AutomatonType::TURING).then_some(false);
         let output = matches!(kind, AutomatonType::MOORE)
             .then(|| crate::core::types::DEFAULT_MOORE_OUTPUT.to_owned());
         let entry = AutomatonData {

@@ -13,12 +13,15 @@ enum Route {
     Fa,
     Mealy,
     Moore,
+    Turing,
 }
 
 /// Определяет домен по имени команды: `fa_*`, `mealy_*`, `moore_*` разносятся по
 /// своим модулям, все остальные команды считаются общими (`core`).
 fn route(command: &str) -> Route {
-    if command.starts_with("fa_") {
+    if command.starts_with("turing_") {
+        Route::Turing
+    } else if command.starts_with("fa_") {
         Route::Fa
     } else if command.starts_with("mealy_") {
         Route::Mealy
@@ -40,6 +43,7 @@ pub(crate) fn handler(invoke: Invoke) -> bool {
     };
 
     match domain {
+        Route::Turing => crate::turing::api::handler(invoke),
         Route::Core => crate::core::api::handler(invoke),
         Route::Fa => crate::fa::api::handler(invoke),
         Route::Mealy => crate::mealy::api::handler(invoke),

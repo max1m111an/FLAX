@@ -54,6 +54,10 @@ export default function ModelCanvasWidget<K extends AutomatonType>({ automaton }
     }, []);
 
     const transitions: TransitionByType[K][] = automaton.transitions;
+    const canvasBounds = useMemo(() => automaton.states.reduce((bounds, state) => ({
+        minWidth: Math.max(bounds.minWidth, state.x + NODE_SIZE),
+        minHeight: Math.max(bounds.minHeight, state.y + NODE_SIZE),
+    }), { minWidth: 0, minHeight: 0 }), [ automaton.states ]);
 
     const modalTransitions = useMemo(() => {
         if (!targetTransitionsPair) return [];
@@ -105,6 +109,11 @@ export default function ModelCanvasWidget<K extends AutomatonType>({ automaton }
     const handleEdgeDrop = (startState: number, endState?: number) => {
         setTempEdge(null);
         if (endState === undefined) return;
+        if (type === "TURING") {
+            setTargetTransitionsPair({ from: startState, to: endState });
+            setOpenModal(true);
+            return;
+        }
         setDraftEdge({ from: startState, to: endState });
     };
 
@@ -205,6 +214,7 @@ export default function ModelCanvasWidget<K extends AutomatonType>({ automaton }
         <div
             ref={ canvasRef }
             className={ styles.modelCanvasWrapper }
+            style={ canvasBounds }
             onClick={ (e) => {
                 if (currentTab.activeControl === "node" && e.currentTarget.contains(e.target as Node)) {
                     handleAddState(e);

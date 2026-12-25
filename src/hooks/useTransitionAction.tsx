@@ -173,7 +173,9 @@ export const useTransitionAction = () => {
         const deleteIds = originalPair
             .filter((t) => !desiredByKey.has(config.transitionKey(t)))
             .map((t) => t.id);
-        await deleteByIds(deleteIds);
+        if (currentTab.type !== "TURING" || errors.length === 0) {
+            await deleteByIds(deleteIds);
+        }
 
         const otherTransitions = allTransitions.filter(
             (t) => !(t.from === from && t.to === to),

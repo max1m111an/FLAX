@@ -4,6 +4,7 @@ import { modelServiceRegistry } from "@/services/ModelServiceRegistry.ts";
 import { TraceHighlight } from "@/types/Tabs.ts";
 import { RunStep, Trace } from "@/types/Testing.ts";
 import { TransitionModel } from "@/types/Automaton.ts";
+import { useSnackbar } from "@/context/SnackbarContext.tsx";
 import { EPS } from "@/configs/CommonConst.ts";
 import { compactTestInput, splitTestInput } from "@/utils/testTokens.ts";
 
@@ -180,13 +181,14 @@ export function useTesting () {
     const currentTab = useCurrentTab();
     const { updateTab } = useTabs();
 
+    const { showSnackbar } = useSnackbar();
     const [ testLine, setTestLine ] = useState<string>("");
     const [ isPlay, setIsPlay ] = useState(false);
-    const [ traces, setTraces ] = useState<{ steps: RunStep[]; isFinal: boolean }[]>([]);
+    const [ traces, setTraces ] = useState<Trace[]>([]);
     const [ currentIndex, setCurrentIndex ] = useState<number>(0);
     const initializedTabIdRef = useRef<number | null>(null);
 
-    const stepCount = traces.length > 0
+    const stepCount = currentTab.type === "TURING" ? traces[0]?.steps.length ?? 0 : traces.length > 0
         ? Math.max(splitTestInput(testLine).length, ...traces.map(countRealSteps))
         : splitTestInput(testLine).length;
     const service = modelServiceRegistry.getService(currentTab.type);
@@ -230,16 +232,19 @@ export function useTesting () {
     }, [ currentTab?.id ]);
 
     const handlePlay = async () => {
-        if ((!testLine && currentTab.type !== "MOORE") || !service) return;
+        if ((!testLine && currentTab.type !== "MOORE" && currentTab.type !== "TURING") || !service) return;
 
         try {
-            const response = await service.runStr(currentTab.automaton.id, compactTestInput(testLine));
+            const response = await service.runStr(currentTab.automaton.id, currentTab.type === "TURING" ? testLine : compactTestInput(testLine));
             const nextTraces = Array.isArray(response) ? response : [];
             setTraces(nextTraces);
             applyHighlights(0, nextTraces);
-        } catch {
+        } catch (error) {
+            showSnackbar("error", error instanceof Error ? error.message : String(error));
+            setIsPlay(false);
             setTraces([]);
             applyHighlights(0, []);
+            return;
         }
         setCurrentIndex(0);
         setIsPlay(true);
@@ -272,7 +277,7 @@ export function useTesting () {
         setTraces([]);
         updateTab({ ...currentTab, selectedState: null, selectedTransition: null, selectedNodeId: null });
     };
-    const visibleTraces = getVisibleTraces(traces, currentIndex);
+    const visibleTraces = new Set(getVisibleTraces(traces, currentIndex));
 
     return {
         testLine,
@@ -280,7 +285,7 @@ export function useTesting () {
         isPlay,
         currentIndex,
         stepCount,
-        traces: visibleTraces,
+        branches: traces.flatMap((trace, index) => visibleTraces.has(trace) ? [ { trace, number: index + 1 } ] : []),
         currentTab,
         handlePlay,
         handleStep,

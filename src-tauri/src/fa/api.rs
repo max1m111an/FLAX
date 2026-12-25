@@ -151,13 +151,7 @@ pub(crate) fn add_transitions(
     let mut added: Vec<TransitionData> = Vec::with_capacity(planned.len());
     for symbol in planned {
         let used: HashSet<i32> = entry.transitions.iter().map(|t| t.id).collect();
-        let created = TransitionData {
-            id: generate_id(&used),
-            from,
-            to,
-            symbol,
-            output: None,
-        };
+        let created = TransitionData::new(generate_id(&used), from, to, symbol, None);
         entry.transitions.push(created.clone());
         added.push(created);
     }

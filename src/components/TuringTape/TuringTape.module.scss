@@ -1,0 +1,30 @@
+.tape {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 3px;
+
+  .cell {
+    min-width: 0;
+  }
+
+  .coordinate {
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.summary, .row {
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  overflow-wrap: anywhere;
+}
+
+.tapeDetails {
+  summary {
+    cursor: pointer;
+  }
+
+  &[open] summary {
+    margin-bottom: 8px;
+  }
+}

@@ -44,3 +44,9 @@ fn partial_prefixes_are_not_mistaken_for_domains() {
     assert_eq!(route("moore"), Route::Core);
     assert_eq!(route("mooreish"), Route::Core);
 }
+
+#[test]
+fn turing_prefix_requires_underscore() {
+    assert_eq!(route("turing_run_str"), Route::Turing);
+    assert_eq!(route("turing"), Route::Core);
+}

@@ -59,14 +59,52 @@ pub struct StateData {
     pub output: Option<String>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Direction {
+    L,
+    R,
+    S,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TransitionData {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub direction: Option<Direction>,
     pub id: i32,
     pub from: i32,
     pub to: i32,
     pub symbol: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub output: Option<String>,
+}
+
+impl TransitionData {
+    /// Создаёт переход FA, Мили или Мура с указанной меткой и необязательным выходом.
+    pub fn new(id: i32, from: i32, to: i32, symbol: String, output: Option<String>) -> Self {
+        Self {
+            id,
+            from,
+            to,
+            symbol,
+            output,
+            direction: None,
+        }
+    }
+
+    /// Создаёт правило Тьюринга с символами чтения и записи и направлением головки.
+    pub fn new_turing(
+        id: i32,
+        from: i32,
+        to: i32,
+        read: String,
+        write: String,
+        direction: Direction,
+    ) -> Self {
+        Self {
+            direction: Some(direction),
+            ..Self::new(id, from, to, read, Some(write))
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -76,7 +114,7 @@ pub enum AutomatonType {
     MEALY,
     MOORE,
     //PDA,
-    //TURING,
+    TURING,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

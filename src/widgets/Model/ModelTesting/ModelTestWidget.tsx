@@ -37,24 +37,25 @@ export default function ModelTestWidget() {
         <div className={ styles.wrapper }>
             <div className={ styles.titleCancelWrapper }>
                 <Typography variant="title">Тестирование</Typography>
-                <IconButton variant="cancel" onClick={ closePanel }>
+                <div className={ styles.switchWrapper }>
+                    <button
+                        onClick={ () => switchType("solo") }
+                        aria-pressed={ typeTest === "solo" }
+                        className={ clsx(styles.switchBtn, typeTest === "solo" && styles.active) }
+                    >
+                        Единичный
+                    </button>
+                    <button
+                        onClick={ () => switchType("multi") }
+                        aria-pressed={ typeTest === "multi" }
+                        className={ clsx(styles.switchBtn, typeTest === "multi" && styles.active) }
+                    >
+                        Мульти
+                    </button>
+                </div>
+                <IconButton variant="cancel" onClick={ closePanel } aria-label="Закрыть тестирование">
                     <Cancel />
                 </IconButton>
-            </div>
-            <div className={ styles.switchWrapper }>
-                <div className={ clsx(styles.switchIndicator, styles[typeTest]) } />
-                <button
-                    onClick={ () => switchType("solo") }
-                    className={ clsx(styles.switchBtn, typeTest === "solo" && styles.active) }
-                >
-                    Единичный
-                </button>
-                <button
-                    onClick={ () => switchType("multi") }
-                    className={ clsx(styles.switchBtn, typeTest === "multi" && styles.active) }
-                >
-                    Мульти
-                </button>
             </div>
             <div className={ styles.testTypeWrapper }>
                 {typeTest === "solo" && (

@@ -36,8 +36,13 @@ export interface StateMooreModel extends BaseStateModel {
 
 export type TransitionMooreModel = TransitionFAModel;
 
+export type Direction = "L" | "R" | "S";
+export interface TransitionTuringModel extends TransitionMealyModel {
+    direction: Direction;
+}
+
 export type StateModel = StateFAModel | StateMealyModel | StateMooreModel;
-export type TransitionModel = TransitionFAModel | TransitionMealyModel;
+export type TransitionModel = TransitionFAModel | TransitionMealyModel | TransitionTuringModel;
 
 /**
  * Разобранный переход из редактора переходов.
@@ -46,15 +51,18 @@ export type TransitionModel = TransitionFAModel | TransitionMealyModel;
 export interface TransitionEditorEntry {
     symbol: string;
     output?: string;
+    direction?: Direction;
 }
 
 export interface TransitionByType {
+    TURING: TransitionTuringModel;
     FA: TransitionFAModel;
     MEALY: TransitionMealyModel;
     MOORE: TransitionMooreModel;
 }
 
 interface StateByType {
+    TURING: StateFAModel;
     FA: StateFAModel;
     MEALY: StateMealyModel;
     MOORE: StateMooreModel;

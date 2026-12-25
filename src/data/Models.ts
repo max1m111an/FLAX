@@ -1,3 +1,4 @@
+import Processor from "@/assets/svg/Processor.svg?react";
 import CircleDot from "@/assets/svg/CircleDot.svg?react";
 import Mealy from "@/assets/svg/Mealy.svg?react";
 import Moore from "@/assets/svg/Cat.svg?react";
@@ -11,12 +12,12 @@ export const models: Model[] = [
         icon: CircleDot,
         description: "Моделирование НКА, ДКА",
     },
-    /*{
-        type: "AT",
+    {
+        type: "TURING",
         title: "Машина Тьюринга",
         icon: Processor,
-        description: "Создание полных вычислительных моделей",
-    },*/
+        description: "Одноленточная машина с пошаговым просмотром ленты",
+    },
     {
         type: "MEALY",
         title: "Автомат Мили",

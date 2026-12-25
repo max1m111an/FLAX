@@ -17,8 +17,10 @@ import { modelServiceRegistry } from "@/services/ModelServiceRegistry.ts";
 import { LineTest } from "@/types/Testing.ts";
 import { TABLE_CONFIGS } from "@/widgets/Model/ModelTesting/multiTestingConfig.tsx";
 import { compactTestInput } from "@/utils/testTokens.ts";
+import { useSnackbar } from "@/context/SnackbarContext.tsx";
 
 export default function MultiTesting() {
+    const { showSnackbar } = useSnackbar();
     const currentTab = useCurrentTab();
     const { updateTab } = useTabs();
     const [ isPlay, setIsPlay ] = useState(false);
@@ -35,7 +37,7 @@ export default function MultiTesting() {
 
     const handleOpenStep = async (line: string) => {
         try {
-            const response = await service.runStr(currentTab.id, compactTestInput(line));
+            const response = await service.runStr(currentTab.id, currentTab.type === "TURING" ? line : compactTestInput(line));
             updateTab({
                 ...currentTab,
                 testMode: "solo",
@@ -43,7 +45,7 @@ export default function MultiTesting() {
                 pendingTraces: response,
             });
         } catch (error) {
-            console.error("Ошибка при запуске пошагового теста:", error);
+            showSnackbar("error", error instanceof Error ? error.message : String(error));
         }
     };
 
@@ -53,7 +55,7 @@ export default function MultiTesting() {
             const lines = testLine?.split(/\r?\n/) || [];
             const response = await service.runMultipleStr(
                 currentTab.id,
-                lines.map(compactTestInput),
+                currentTab.type === "TURING" ? lines : lines.map(compactTestInput),
             );
             setTraces(response.map((trace: LineTest, index: number) => ({
                 ...trace,
@@ -61,7 +63,7 @@ export default function MultiTesting() {
             })));
             setIsPlay(true);
         } catch (error) {
-            console.error("Ошибка при запуске мульти-теста:", error);
+            showSnackbar("error", error instanceof Error ? error.message : String(error));
         }
         setIsLoading(false);
     };
@@ -73,7 +75,7 @@ export default function MultiTesting() {
             const response = await service.generateTestInputs(currentTab.id);
             setTestInput(response.join("\n"));
         } catch (error) {
-            console.error("Ошибка при генерации тестовых входов:", error);
+            showSnackbar("error", error instanceof Error ? error.message : String(error));
         }
     };
 
@@ -112,72 +114,70 @@ export default function MultiTesting() {
     };
 
     return (
-        <>
-            <Typography variant="pretitle">Входные строки</Typography>
-            <TextArea
-                rows={ 5 }
-                value={ testLine }
-                disabled={ isPlay }
-                onChange={ (e: React.ChangeEvent<HTMLTextAreaElement>) => setTestInput(e.target.value) }
-            />
-            { !isPlay ? (
-                <>
-                    <Button variant="main" onClick={ handleMultiRun }>
-                        <Play />
-                        Запустить все
-                    </Button>
-                    <div className={ styles.playExportWrapper }>
-                        <Button variant="control" fullWidth onClick={ handleExport }>
-                            <FileDown />
-                            Экспорт
+        <div className={ styles.multiLayout }>
+            <div className={ styles.multiInput }>
+                <Typography variant="pretitle" id="multi-input-label">Входные строки</Typography>
+                <TextArea
+                    aria-labelledby="multi-input-label"
+                    rows={ 4 }
+                    value={ testLine }
+                    disabled={ isPlay }
+                    onChange={ (e: React.ChangeEvent<HTMLTextAreaElement>) => setTestInput(e.target.value) }
+                />
+            </div>
+            <div className={ styles.multiOutput }>
+                <div className={ styles.traceControls }>
+                    {isPlay ? (
+                        <Button variant="control" onClick={ handleReset }>
+                            <Reset /> Сброс
                         </Button>
-                        <Button variant="control" fullWidth onClick={ handleImport }>
-                            <Uploud />
-                            Импорт
-                        </Button>
-                    </div>
-                    <Button variant="control" fullWidth onClick={ handleGenerate }>
-                        <ListVideo />
-                        Сгенерировать
-                    </Button>
-                </>
-            ) : (
-                <Button variant="control" fullWidth onClick={ handleReset }>
-                    <Reset />
-                    Сброс
-                </Button>
-            )}
-
-            { isLoading && <Typography variant="label">Прогоняем...</Typography> }
-
-            { isPlay && (
-                <div>
-                    <table className={ styles.multiTable }>
-                        <thead className={ styles.tableHead }>
-                            <tr>
-                                <th className={ styles.tableHeaderCell }>Строка</th>
-                                <th className={ styles.tableHeaderCell }>{tableConfig.header}</th>
-                                <th className={ clsx(styles.tableHeaderCell, styles.stepHeaderCell) }><Steps /></th>
-                            </tr>
-                        </thead>
-                        <tbody className={ styles.tableBody }>
-                            {traces.map((trace, idx) => (
-                                <tr key={ idx } className={ clsx(styles.tableRow, tableConfig.getRowClass(trace)) }>
-                                    <td className={ styles.tableCell }>
-                                        {tableConfig.renderInputCell(trace)}
-                                    </td>
-                                    {tableConfig.renderResultCell(trace)}
-                                    <td className={ styles.stepCell }>
-                                        <button className={ styles.openSoloBtn } onClick={ () => handleOpenStep(trace.line) }>
-                                            <Steps />
-                                        </button>
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
+                    ) : (
+                        <>
+                            <Button variant="main" onClick={ handleMultiRun }>
+                                <Play /> Запустить все
+                            </Button>
+                            <Button variant="control" onClick={ handleExport }>
+                                <FileDown /> Экспорт
+                            </Button>
+                            <Button variant="control" onClick={ handleImport }>
+                                <Uploud /> Импорт
+                            </Button>
+                            <Button variant="control" onClick={ handleGenerate }>
+                                <ListVideo /> Сгенерировать
+                            </Button>
+                        </>
+                    )}
                 </div>
-            )}
-        </>
+                { isLoading && <Typography variant="label">Прогоняем...</Typography> }
+                { isPlay && (
+                    <div className={ styles.multiResults }>
+                        <table className={ styles.multiTable }>
+                            <thead className={ styles.tableHead }>
+                                <tr>
+                                    <th className={ styles.tableHeaderCell }>Строка</th>
+                                    <th className={ styles.tableHeaderCell }>{tableConfig.header}</th>
+                                    <th className={ clsx(styles.tableHeaderCell, styles.stepHeaderCell) }><Steps /></th>
+                                </tr>
+                            </thead>
+                            <tbody className={ styles.tableBody }>
+                                {traces.map((trace, idx) => (
+                                    <tr key={ idx } className={ clsx(styles.tableRow, tableConfig.getRowClass(trace)) }>
+                                        <td className={ styles.tableCell }>
+                                            {tableConfig.renderInputCell(trace)}
+                                        </td>
+                                        {tableConfig.renderResultCell(trace)}
+                                        <td className={ styles.stepCell }>
+                                            <button className={ styles.openSoloBtn } onClick={ () => handleOpenStep(trace.line) }>
+                                                <Steps />
+                                            </button>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                )}
+            </div>
+        </div>
     );
 }

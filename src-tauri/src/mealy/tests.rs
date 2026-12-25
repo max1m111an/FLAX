@@ -574,13 +574,13 @@ fn data_to_mm_requires_initial_state() {
 #[test]
 fn data_to_mm_ignores_orphan_transitions() {
     let mut entry = mealy_entry();
-    entry.transitions.push(TransitionData {
-        id: 1,
-        from: 0,
-        to: 99,
-        symbol: "a".to_string(),
-        output: Some("1".to_string()),
-    });
+    entry.transitions.push(TransitionData::new(
+        1,
+        0,
+        99,
+        "a".to_string(),
+        Some("1".to_string()),
+    ));
 
     let mml = data_to_mm(&entry.states, &entry.transitions).expect("осиротевший переход не мешает");
 
@@ -590,13 +590,9 @@ fn data_to_mm_ignores_orphan_transitions() {
 #[test]
 fn data_to_mm_rejects_transition_without_output() {
     let mut entry = mealy_entry();
-    entry.transitions.push(TransitionData {
-        id: 1,
-        from: 0,
-        to: 1,
-        symbol: "a".to_string(),
-        output: None,
-    });
+    entry
+        .transitions
+        .push(TransitionData::new(1, 0, 1, "a".to_string(), None));
 
     assert!(data_to_mm(&entry.states, &entry.transitions).is_err());
 }
