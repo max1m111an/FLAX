@@ -3,6 +3,7 @@ mod core;
 mod fa;
 mod mealy;
 mod moore;
+mod pda;
 
 use crate::core::automaton::AutomatonStore;
 

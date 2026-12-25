@@ -87,6 +87,10 @@ pub fn parse_jff(xml: &str) -> Result<JffParsed, String> {
     }
 
     match read_type(root).as_str() {
+        "pda" => Ok(JffParsed::Automaton(
+            AutomatonType::PDA,
+            crate::pda::jff::parse_automaton(root)?,
+        )),
         "turing" => Ok(JffParsed::Automaton(
             AutomatonType::TURING,
             crate::turing::jff::parse_automaton(root)?,
@@ -138,8 +142,10 @@ pub fn write_states(out: &mut String, states: &[StateData], kind: AutomatonType)
                 "\t\t\t<output>{}</output>\n",
                 escape(st.output.as_deref().unwrap_or_default())
             ));
-        } else if matches!(kind, AutomatonType::FA | AutomatonType::TURING)
-            && st.isFinal.unwrap_or(false)
+        } else if matches!(
+            kind,
+            AutomatonType::FA | AutomatonType::TURING | AutomatonType::PDA
+        ) && st.isFinal.unwrap_or(false)
         {
             out.push_str("\t\t\t<final/>\n");
         }
@@ -228,7 +234,11 @@ pub fn parse_states(automaton: Node, kind: AutomatonType) -> Result<Vec<StateDat
             x,
             y,
             isInitial: is_initial,
-            isFinal: matches!(kind, AutomatonType::FA | AutomatonType::TURING).then_some(is_final),
+            isFinal: matches!(
+                kind,
+                AutomatonType::FA | AutomatonType::TURING | AutomatonType::PDA
+            )
+            .then_some(is_final),
             output: None,
         });
     }

@@ -17,7 +17,7 @@
 - импорт/экспорт в формате JFLAP XML (`.jff`).
 
 Поддерживаемые типы автоматов: `FA` (конечный автомат), `MEALY` (машина Мили),
- `MOORE` (машина Мура) и `TURING` (машина Тьюринга). Для FA, Мили и Мура метки — целые строки. У Тьюринга за шаг читается и записывается одна ячейка.
+ `MOORE` (машина Мура), `TURING` (машина Тьюринга) и `PDA` (магазинный автомат). Для FA, Мили и Мура метки — целые строки. У Тьюринга за шаг читается и записывается одна ячейка.
 
 ### Машина Тьюринга
 
@@ -67,6 +67,7 @@ cargo fmt              # форматирование
 src-tauri/
 ├── ALLOCATE.md               # аудит аллокаций в Rust-коде
 ├── TURING.md                 # задание на реализацию одноленточной машины Тьюринга
+├── PDA.md                    # задание на реализацию автомата с магазинной памятью
 ├── build.rs                  # tauri_build
 ├── Cargo.toml
 ├── tauri.conf.json
@@ -192,11 +193,11 @@ src-tauri/
 
 ### 5.5. `api` — маршрутизация IPC-команд
 - **`api::route`** — чистая функция выбора домена по имени команды: `fa_*` → `Fa`,
-  `mealy_*` → `Mealy`, `moore_*` → `Moore`, остальные → `Core`. Префикс включает
+  `mealy_*` → `Mealy`, `moore_*` → `Moore`, `turing_*` → `Turing`, `pda_*` → `Pda`, остальные → `Core`. Префикс включает
   подчёркивание, поэтому частичные совпадения (`faq`, `mealy`) к доменам не относятся.
 - **`api::handler`** — единственный обработчик, передаваемый в `.invoke_handler`:
   читает имя команды через `invoke.message.command()` и передаёт вызов в
-  `core::api::handler`, `fa::api::handler`, `mealy::api::handler` или `moore::api::handler`.
+  `core::api::handler`, `fa::api::handler`, `mealy::api::handler`, `moore::api::handler`, `turing::api::handler` или `pda::api::handler`.
 - Каждый домен объявляет свой `handler` с `generate_handler![...]` только из своих
   команд; `lib.rs` список команд не содержит. Возвращённое макросом замыкание
   явно приводится к `fn(tauri::ipc::Invoke) -> bool` — иначе Rust не выводит тип.
@@ -215,8 +216,8 @@ src-tauri/
 | `MooreRunResult` | `output`, `steps: Vec<MooreRunStep>` |
 | `MooreLineTest` | `line`, `output`, `isComplete` |
 | `StateData` | `id: i32`, `label: String`, `x: f32`, `y: f32`, `isInitial: bool`, `isFinal: Option<bool>` (не сериализуется при `None`; у Мили и Мура всегда `None`), `output: Option<String>` (выход состояния у Мура, не сериализуется при `None`) |
-| `TransitionData` | `id: i32`, `from: i32`, `to: i32`, `symbol: String` (целая метка, `"$"` = eps), `output: Option<String>` (только у Мили) |
-| `AutomatonType` (enum) | `FA` (default), `MEALY`, `MOORE` |
+| `TransitionData` | `id: i32`, `from: i32`, `to: i32`, `symbol: String` (целая метка, `"$"` = eps), `output: Option<String>` (Мили / запись Тьюринга), `direction: Option<Direction>` (Тьюринг), `pop, push: Option<String>` (обязательны у PDA, у остальных `None`; отсутствующие поля не сериализуются) |
+| `AutomatonType` (enum) | `FA` (default), `MEALY`, `MOORE`, `TURING`, `PDA` |
 | `AutomatonData` | `id: i32`, `name: String`, `automatonType: AutomatonType`, `states: Vec<StateData>`, `transitions: Vec<TransitionData>`; метод `get_alphabet()` |
 | `RunStep` | `from`, `symbol: String`, `to` |
 | `Trace` | `steps: Vec<RunStep>`, `isFinal: bool` |
@@ -335,7 +336,7 @@ snake_case-аргументы Rust в **camelCase на стороне JS** (`aut
 | `moore_remove_automaton` | `automaton_id` | `()` | Удаление автомата из store |
 
 ## 8. Формат JFLAP (`.jff`)
-- Корень `<structure>`, тип в `<type>` (`fa`, `mealy`, `moore`); далее `<automaton>` с `<state id name>`
+- Корень `<structure>`, тип в `<type>` (`fa`, `mealy`, `moore`, `turing`, `pda`); далее `<automaton>` с `<state id name>`
   (`<x>`, `<y>`, `<initial/>`, `<final/>`) и `<transition>` (`<from>`, `<to>`, `<read>`, для Мили `<transout>`).
 - FA: пустой/отсутствующий `<read>` ⇔ eps (`$`). Непустой текст читается одной меткой.
 - Мили: `<read>` и `<transout>` обязательны и содержат целые метки. `<final/>` не пишется.
@@ -381,3 +382,37 @@ snake_case-аргументы Rust в **camelCase на стороне JS** (`aut
    статусы, зависимости, соглашения), он **обязан в том же изменении обновить
    `AGENTS.md`**, чтобы описание соответствовало коду. Изменение без обновления
    `AGENTS.md` считается незавершённым.
+
+
+## 11. Магазинный автомат (`PDA`)
+
+- `.gitignore` разрешает отслеживание отчёта `PDA_FRONTEND.md`.
+- Модуль `src/pda/`: `types.rs` — проверенная модель `Pda`, `api.rs` — команды и чистые хелперы, `tests.rs` — тесты; `jff/{mod.rs,tests.rs}` — JFF и его тесты. Контракт задания — [PDA.md](PDA.md), интеграция интерфейса — [PDA_FRONTEND.md](PDA_FRONTEND.md).
+- `AutomatonType::PDA`, `TransitionData::new_pda(id, from, to, read, pop, push)`: чтение в `symbol`, обязательные `pop` и `push`, `output = direction = None`. Старые конструкторы и JSON прежних типов сохранены.
+- `AutomatonStore::create_with_type` создаёт начальное q0 (ID 0), `isFinal = Some(false)`, `output = None`. Имя по умолчанию «Магазинный автомат».
+- Модель проверяет уникальность ID, концы, метки и полные дубликаты правил. Запуск требует ровно одно начальное состояние; редактор и JFF допускают незавершённый граф без начального состояния.
+- Метки read/pop/push — непустые слова Unicode либо `$` (eps); `$` внутри слова запрещён. Пробелы значимы. Вход `""` пустой, `$` во входе даёт 400. Алфавит содержит только уникальные не-eps метки чтения.
+- BFS использует конфигурацию `(state, inputPosition, stack)`, вершина магазина слева, начальный магазин `Z`. Правила читают/снимают/помещают слова целиком, порядок обхода — по ID. Принятие — финальное состояние и весь прочитанный вход, магазин произвольный.
+- `maxConfigs` от 1 до 10 000, по умолчанию 10 000; начальная конфигурация учитывается. Повторные конфигурации не расходуют бюджет. После отсечения проверяется сохранённая очередь, поэтому возможен `accepted`. Исходы: `accepted`, `rejected`, `limitReached`.
+- `PdaRunResult { outcome, configCount, path }`; `PdaPathStep { stateId, inputPosition, stack, transitionId }`, позиция в Rust char, первый `transitionId = null`. Для непринятого входа путь пуст. `PdaLineTest { line, outcome, configCount }` — пакет без пути.
+- `multi_run_pda` проверяет весь пакет до выполнения и использует `core::api::multi_run_automaton`: модель одна, очередь и посещённые конфигурации отдельные на строку, предки не сохраняются.
+- Редактирование через `edit` / `apply_to_entry` проверяет тип под блокировкой. Обновление правила сохраняет концы и пропущенные поля, полный дубликат исключает собственный ID. Неизвестный ID при групповом удалении не меняет ни одного перехода. Общий CRUD состояний переносит начальный флаг и удаляет смежные переходы.
+- Префикс `pda_` направляется в `Route::Pda`, команды регистрирует `pda::api::handler`. Ошибки: отсутствующий автомат — 404; неверный тип, модель, вход, бюджет или изменение — 400 с русским сообщением. Все три исхода поиска — успешный `Ok`.
+
+| Команда | Аргументы JS (кроме внедряемого store) | Успешный ответ |
+|---|---|---|
+| `pda_create_new` | `name?` | `AutomatonData` |
+| `pda_add_state` | `automatonId, label?, x?, y?, isInitial?, isFinal?` | `StateData` |
+| `pda_update_state` | `automatonId, stateId, label?, x?, y?, isInitial?, isFinal?` | `StateData` |
+| `pda_remove_state` | `automatonId, stateId` | `()` |
+| `pda_add_transition` | `automatonId, from, to, read, pop, push` | `TransitionData[]` (один элемент) |
+| `pda_update_transition` | `automatonId, transitionId, read?, pop?, push?` | `TransitionData[]` (один элемент) |
+| `pda_remove_transition` | `automatonId, transitionsId: number[]` | `()` |
+| `pda_run_str` | `automatonId, input, maxConfigs?` | `PdaRunResult` |
+| `pda_multi_run` | `automatonId, inputs: string[], maxConfigs?` | `PdaLineTest[]` |
+| `pda_generate_inputs` | `automatonId` | `string[]` |
+| `pda_remove_automaton` | `automatonId` | `()` |
+
+`core::api::gen_multi_run_for_output` поддерживает PDA: до 50 уникальных кандидатов из пустой строки, отсортированных меток чтения и попарных сочетаний. Порядок воспроизводим, принятие кандидатов не гарантируется.
+
+`core::jff::parse_jff` и `core::api::save_automaton` направляют тип `pda` в `pda::jff`; используются общие `load_file` / `save_file`. У состояний сохраняются ID, имена, координаты, начальные и финальные флаги. В переходе обязательны `from`, `to`, `read`, `pop`, `push`; пустые метки — eps, отсутствие элемента — ошибка. Текст слов сохраняется без trim и экранируется общими XML-утилитами. Граф проверяется до регистрации. При экспорте правила идут по ID, при импорте ID переходов назначаются по порядку документа; порядок поиска сохраняется.

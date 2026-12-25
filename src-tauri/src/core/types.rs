@@ -69,6 +69,10 @@ pub enum Direction {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TransitionData {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pop: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub push: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub direction: Option<Direction>,
     pub id: i32,
     pub from: i32,
@@ -79,6 +83,15 @@ pub struct TransitionData {
 }
 
 impl TransitionData {
+    /// Создаёт правило магазина с обязательными метками чтения, снятия и помещения.
+    pub fn new_pda(id: i32, from: i32, to: i32, read: String, pop: String, push: String) -> Self {
+        Self {
+            pop: Some(pop),
+            push: Some(push),
+            ..Self::new(id, from, to, read, None)
+        }
+    }
+
     /// Создаёт переход FA, Мили или Мура с указанной меткой и необязательным выходом.
     pub fn new(id: i32, from: i32, to: i32, symbol: String, output: Option<String>) -> Self {
         Self {
@@ -88,6 +101,8 @@ impl TransitionData {
             symbol,
             output,
             direction: None,
+            pop: None,
+            push: None,
         }
     }
 
@@ -113,7 +128,8 @@ pub enum AutomatonType {
     FA,
     MEALY,
     MOORE,
-    //PDA,
+    #[allow(clippy::upper_case_acronyms)]
+    PDA,
     TURING,
 }
 

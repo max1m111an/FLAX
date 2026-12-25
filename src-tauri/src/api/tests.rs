@@ -50,3 +50,25 @@ fn turing_prefix_requires_underscore() {
     assert_eq!(route("turing_run_str"), Route::Turing);
     assert_eq!(route("turing"), Route::Core);
 }
+
+/// Направляет все команды PDA в свой домен только при полном префиксе.
+#[test]
+fn pda_commands_route_to_pda() {
+    for suffix in [
+        "create_new",
+        "add_state",
+        "update_state",
+        "remove_state",
+        "add_transition",
+        "update_transition",
+        "remove_transition",
+        "run_str",
+        "multi_run",
+        "generate_inputs",
+        "remove_automaton",
+    ] {
+        assert_eq!(route(&format!("pda_{suffix}")), Route::Pda);
+    }
+    assert_eq!(route("pda"), Route::Core);
+    assert_eq!(route("pdaish"), Route::Core);
+}
