@@ -1,99 +1,120 @@
 .wrapper {
-  display: flex;
-  flex-direction: column;
-  width: 304px;
-  min-width: 304px;
-  height: 100%;
+  max-height: 46vh;
+  min-width: 0;
+  overflow: auto;
   background: var(--bg-surface-alt);
-  border-left: var(--accent-primary) solid 2px;
-  position: relative;
-  overflow-y: auto;
-  overflow-x: hidden;
-  z-index: 1000;
-  box-sizing: border-box;
+  border-top: 1px solid var(--border-base);
 }
 
 .testTypeWrapper {
-  padding: 16px;
-  gap: 8px;
-  display: flex;
-  flex-direction: column;
+  padding: 8px 12px;
 }
 
 .titleCancelWrapper {
   display: flex;
-  flex-direction: row;
-  justify-content: space-between;
   align-items: center;
-  width: 100%;
-  padding: 12px 16px;
+  gap: 12px;
+  padding: 4px 12px;
   border-bottom: 1px solid var(--border-base);
   background: var(--bg-surface);
-  box-sizing: border-box;
 }
 
 .switchWrapper {
-  position: relative;
   display: flex;
-  width: 100%;
-  padding: 12px 16px;
+  margin-right: auto;
   background: var(--bg-base);
+  border: 1px solid var(--border-base);
+  border-radius: 8px;
 }
 
 .switchBtn {
-  flex: 1;
-  padding: 8px 2px;
+  padding: 5px 12px;
   background: transparent;
   color: var(--text-secondary);
-  border: none;
-  z-index: 2;
+  border: 0;
+  border-radius: 7px;
   cursor: pointer;
-  transition: color 0.25s ease-in;
-
-  &.leftBtn {
-    border-top-left-radius: 8px;
-    border-bottom-left-radius: 8px;
-  }
-
-  &.rightBtn {
-    border-top-right-radius: 8px;
-    border-bottom-right-radius: 8px;
-  }
 
   &.active {
+    background: var(--accent-bg);
+    box-shadow: inset 0 0 0 1px var(--accent-primary);
     color: var(--accent-primary);
   }
 }
 
-.switchIndicator {
-  position: absolute;
-  top: 12px;
-  left: 16px;
-  height: calc(100% - 24px);
-  width: calc((100% - 32px) / 2);
-  background: var(--accent-bg);
-  border: 1px solid var(--accent-primary);
-  border-radius: 8px;
-  transition: transform 0.25s ease-in;
-  z-index: 1;
+.traceControls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 
-  &.solo, &.nodeType {
-    transform: translateX(0%);
+  input {
+    flex: 1 1 140px;
+    min-width: 0;
+    max-width: 320px;
   }
 
-  &.multi, &.edgeType {
-    transform: translateX(100%);
+  button {
+    width: auto;
+    padding: 8px 12px;
   }
 
-  &.file {
-    transform: translateX(200%);
+  button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    transform: none;
+    filter: none;
   }
 }
 
-.playExportWrapper {
-  display: flex;
-  flex-direction: row;
+.traceControls .stepCount {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.branchRow {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(min(100%, max(280px, calc((100% - 16px) / 3))), 1fr);
+  grid-template-rows: minmax(0, 1fr);
   gap: 8px;
+  margin-top: 8px;
+  height: clamp(150px, 24vh, 240px);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+
+  > * {
+    min-width: 0;
+    overflow: auto;
+  }
+}
+
+.multiLayout {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) minmax(0, 2fr);
+  gap: 12px;
+}
+
+.multiInput, .multiOutput {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.multiInput textarea, .multiResults {
+  max-height: 25vh;
+}
+
+.multiResults {
+  overflow: auto;
+}
+
+@media (max-width: 720px) {
+  .multiLayout {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .exportMultiTestBtn {
@@ -344,21 +365,4 @@
   align-items: center;
   justify-content: center;
   padding: 0;
-}
-.traceControls {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-
-  button {
-    width: 100%;
-    padding-inline: 8px;
-  }
-
-  button:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-    transform: none;
-    filter: none;
-  }
 }

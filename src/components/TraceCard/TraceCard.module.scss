@@ -1,11 +1,23 @@
 .wrapper {
   border: 1px solid var(--border-base);
   background: var(--bg-input);
-  padding: 16px;
+  padding: 12px;
   border-radius: 10px;
   gap: 8px;
   display: flex;
   flex-direction: column;
+}
+
+.branchTitle {
+  color: var(--text-primary);
+  font-size: 15px;
+}
+
+.history {
+  display: grid;
+  gap: 6px;
+  border-top: 1px solid var(--border-base);
+  padding-top: 8px;
 }
 
 .titleStepWrapper {
@@ -164,6 +176,10 @@
   display: flex;
   flex-direction: row;
   justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  overflow-wrap: anywhere;
 }
 
 .stateLblAccepted {

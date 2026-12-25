@@ -277,7 +277,7 @@ export function useTesting () {
         setTraces([]);
         updateTab({ ...currentTab, selectedState: null, selectedTransition: null, selectedNodeId: null });
     };
-    const visibleTraces = getVisibleTraces(traces, currentIndex);
+    const visibleTraces = new Set(getVisibleTraces(traces, currentIndex));
 
     return {
         testLine,
@@ -285,7 +285,7 @@ export function useTesting () {
         isPlay,
         currentIndex,
         stepCount,
-        traces: visibleTraces,
+        branches: traces.flatMap((trace, index) => visibleTraces.has(trace) ? [ { trace, number: index + 1 } ] : []),
         currentTab,
         handlePlay,
         handleStep,

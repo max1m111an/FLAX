@@ -19,7 +19,7 @@ export default function SoloTesting() {
         isPlay,
         currentIndex,
         stepCount,
-        traces,
+        branches,
         currentTab,
         handlePlay,
         handleStep,
@@ -28,79 +28,61 @@ export default function SoloTesting() {
         handleReset,
     } = useTesting();
 
-    const displayTraces = traces.length > 0 ? traces : [ { steps: [], isFinal: false } ];
+    const displayBranches = branches.length ? branches : [ { number: 1, trace: { steps: [], isFinal: false } } ];
 
     return (
         <>
-            <Typography variant="pretitle">Входная строка</Typography>
-
-            <Textfield
-                value={ testLine }
-                disabled={ isPlay }
-                onChange={ (e: React.ChangeEvent<HTMLInputElement>) => {
-                    setTestLine(e.target.value);
-                } }
-            />
-
-            {!isPlay && (
-                <Button variant="main" onClick={ handlePlay }>
-                    <Play />
-                    Запустить
-                </Button>
-            )}
-
-            {isPlay && (
-                <>
-                    <div className={ styles.traceControls }>
-                        <Button
-                            variant="control"
-                            onClick={ handleStep }
-                            disabled={ currentIndex === stepCount }
-                        >
-                            <Forward />
-                            Шаг вперед
-                        </Button>
+            <div className={ styles.traceControls }>
+                <Typography variant="pretitle" id="solo-input-label">Входная строка</Typography>
+                <Textfield
+                    aria-labelledby="solo-input-label"
+                    value={ testLine }
+                    disabled={ isPlay }
+                    onChange={ (e: React.ChangeEvent<HTMLInputElement>) => setTestLine(e.target.value) }
+                />
+                {isPlay ? (
+                    <>
                         <Button variant="control" onClick={ handleStepBack } disabled={ currentIndex === 0 }>
-                            <Back />
-                            Шаг назад
+                            <Back /> Шаг назад
                         </Button>
-                    </div>
-
-                    <div className={ styles.traceControls }>
-                        <Button variant="control" fullWidth onClick={ handleFastForward } disabled={ currentIndex === stepCount }>
-                            <FastForward />
-                            До конца
+                        <Button variant="control" onClick={ handleStep } disabled={ currentIndex === stepCount }>
+                            <Forward /> Шаг вперед
                         </Button>
-
-                        <Button variant="control" fullWidth onClick={ handleReset }>
-                            <Reset />
-                            Сброс
+                        <Button variant="control" onClick={ handleFastForward } disabled={ currentIndex === stepCount }>
+                            <FastForward /> До конца
                         </Button>
-                    </div>
-
-                    {displayTraces.map((traceObj, i) => {
-                        if (traceObj.turing) {
-                            return (
-                                <TuringTape
-                                    key={ i }
-                                    input={ testLine }
-                                    run={ traceObj.turing }
-                                    index={ currentIndex }
-                                    states={ currentTab.automaton.states }
-                                />
-                            );
-                        }
-                        return (
-                            <TraceCard
-                                key={ i }
-                                traceSteps={ traceObj }
-                                currentIndex={ currentIndex }
-                                currentAutomaton={ currentTab.automaton }
-                                type={ currentTab.type }
-                            />
-                        );
-                    })}
-                </>
+                        <Button variant="control" onClick={ handleReset }>
+                            <Reset /> Сброс
+                        </Button>
+                        <Typography variant="label" className={ styles.stepCount }>Шаг {currentIndex}/{stepCount}</Typography>
+                    </>
+                ) : (
+                    <Button variant="main" onClick={ handlePlay }>
+                        <Play /> Запустить
+                    </Button>
+                )}
+            </div>
+            {isPlay && (
+                <div className={ styles.branchRow } role="region" aria-label="Ветви трассировки" tabIndex={ 0 }>
+                    {displayBranches.map(({ trace, number }) => trace.turing ? (
+                        <TuringTape
+                            key={ number }
+                            input={ testLine }
+                            run={ trace.turing }
+                            index={ currentIndex }
+                            states={ currentTab.automaton.states }
+                        />
+                    ) : (
+                        <TraceCard
+                            key={ number }
+                            branchNumber={ number }
+                            traceSteps={ trace }
+                            currentIndex={ currentIndex }
+                            currentAutomaton={ currentTab.automaton }
+                            type={ currentTab.type }
+                        />
+                    ))}
+                </div>
             )}
         </>
     );

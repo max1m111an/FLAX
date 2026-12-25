@@ -65,7 +65,7 @@ export function TuringTape({ input, run, index, states }: Props) {
                 {atEnd && <span className={ clsx(trace.stateLbl, statusClass) }>{outcomes[run.outcome]}</span>}
             </div>
             {index > 0 && (
-                <div className={ trace.wrapper }>
+                <div className={ trace.history }>
                     <p className={ trace.positionLbl }>История</p>
                     {run.steps.slice(0, index).map((executed, i) => (
                         <div key={ i } className={ clsx(trace.historyCard, trace.historyCardSuccess, styles.row) }>
