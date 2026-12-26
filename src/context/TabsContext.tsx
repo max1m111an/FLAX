@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { ROUTES } from "@/configs/RoutesConst.ts";
 import { save } from "@tauri-apps/plugin-dialog";
 import { basename } from "@tauri-apps/api/path";
+import { exists } from "@tauri-apps/plugin-fs";
 import { useSnackbar } from "@/context/SnackbarContext.tsx";
 import { useRecentFiles } from "@/context/RecentFilesContext.tsx";
 import { ConfirmCloseModal } from "@/components/ConfirmCloseModal/ConfirmCloseModal.tsx";
@@ -29,11 +30,15 @@ const TabsContext = createContext<TabsContextProps | undefined>(undefined);
 
 export const TabsProvider = ({ children }: { children: ReactNode }) => {
     const [ tabs, setTabs ] = useState<NavigationTab[]>([]);
-    const [ pendingCloseTab, setPendingCloseTab ] = useState<AppTab | null>(null);
+    const [ pendingCloseTab, setPendingCloseTab ] = useState<{ tab: AppTab; reason: "dirty" | "missing" } | null>(null);
     const navigate = useNavigate();
     const location = useLocation();
     const { showSnackbar } = useSnackbar();
-    const { addFile } = useRecentFiles();
+    const { addFile, removeFile } = useRecentFiles();
+
+    const isMissingFileError = (message: string): boolean => {
+        return /не удалось прочитать файл|не удалось сохранить файл|no such file|not found|os error 2|os error 3|системе не удается найти|не удаётся найти|cannot find the file|cannot find the path/i.test(message);
+    };
 
     const addTab = async (model: Model): Promise<AppTab | void> => {
         try {
@@ -76,7 +81,15 @@ export const TabsProvider = ({ children }: { children: ReactNode }) => {
             navigate(`/models/${newTab.id}`);
             addFile(path, model.type);
         } catch (error) {
-            showSnackbar("error", `Ошибка открытия файла: ${error instanceof Error ? error.message : String(error)}`);
+            const message = error instanceof Error ? error.message : String(error);
+
+            if (isMissingFileError(message)) {
+                removeFile(path);
+                showSnackbar("error", "Файл был перемещен или удален");
+                return;
+            }
+
+            showSnackbar("error", `Ошибка открытия файла: ${message}`);
         }
     };
 
@@ -112,7 +125,13 @@ export const TabsProvider = ({ children }: { children: ReactNode }) => {
             return true;
 
         } catch (error) {
-            showSnackbar("error", `Ошибка при сохранении файла: ${error instanceof Error ? error.message : String(error)}`);
+            const message = error instanceof Error ? error.message : String(error);
+            if (!isSaveAs && filePath && isMissingFileError(message)) {
+                removeFile(filePath);
+                showSnackbar("error", "Файл был перемещен или удален. Используйте \"Сохранить как...\".");
+                return false;
+            }
+            showSnackbar("error", `Ошибка при сохранении файла: ${message}`);
             return false;
         }
     };
@@ -149,26 +168,45 @@ export const TabsProvider = ({ children }: { children: ReactNode }) => {
         }
     };
 
-    const removeTab = (self_tab: NavigationTab): void => {
-        if (self_tab.type !== "SETTINGS" && isDirty(self_tab.id)) {
-            setPendingCloseTab(self_tab);
+    const removeTab = async (self_tab: NavigationTab): Promise<void> => {
+        if (self_tab.type === "SETTINGS") {
+            await closeTab(self_tab);
             return;
         }
-        closeTab(self_tab);
+
+        if (self_tab.savedPath) {
+            try {
+                const fileExists = await exists(self_tab.savedPath);
+                if (!fileExists) {
+                    removeFile(self_tab.savedPath);
+                    setPendingCloseTab({ tab: self_tab, reason: "missing" });
+                    return;
+                }
+            } catch {
+                // Если проверка существования недоступна, не блокируем закрытие.
+            }
+        }
+
+        if (isDirty(self_tab.id)) {
+            setPendingCloseTab({ tab: self_tab, reason: "dirty" });
+            return;
+        }
+
+        await closeTab(self_tab);
     };
 
     const handleConfirmSave = async (): Promise<void> => {
         if (!pendingCloseTab) return;
-        const saved = await saveTab(pendingCloseTab);
+        const saved = await saveTab(pendingCloseTab.tab, pendingCloseTab.reason === "missing");
         if (saved) {
-            await closeTab(pendingCloseTab);
+            await closeTab(pendingCloseTab.tab);
         }
         setPendingCloseTab(null);
     };
 
     const handleConfirmDiscard = (): void => {
         if (!pendingCloseTab) return;
-        closeTab(pendingCloseTab);
+        closeTab(pendingCloseTab.tab);
         setPendingCloseTab(null);
     };
 
@@ -181,8 +219,12 @@ export const TabsProvider = ({ children }: { children: ReactNode }) => {
             {children}
             {pendingCloseTab && (
                 <ConfirmCloseModal
-                    title="Несохранённые изменения"
-                    message="Файл не сохранён. Сохранить перед закрытием?"
+                    title={ pendingCloseTab.reason === "missing" ? "Файл недоступен" : "Несохранённые изменения" }
+                    message={ pendingCloseTab.reason === "missing"
+                        ? "Файл был перемещен или удален. Сохранить копию перед закрытием?"
+                        : "Файл не сохранён. Сохранить перед закрытием?" }
+                    saveLabel={ pendingCloseTab.reason === "missing" ? "Сохранить как..." : "Сохранить" }
+                    discardLabel={ pendingCloseTab.reason === "missing" ? "Закрыть" : "Не сохранять" }
                     onSave={ handleConfirmSave }
                     onDiscard={ handleConfirmDiscard }
                     onCancel={ handleCancelClose }
