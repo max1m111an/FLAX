@@ -123,7 +123,8 @@ pub fn turing_remove_state(
 ) -> Result<(), Response> {
     edit(&state, automaton_id, |e| remove_state(e, state_id))
 }
-/// Добавляет проверенное правило.
+/// Добавляет проверенное правило; точный дубликат пропускается, а конфликт
+/// по `(from, read)` заменяет существующее правило (остаётся последнее).
 #[tauri::command]
 pub fn turing_add_transition(
     state: State<'_, AutomatonStore>,
@@ -139,7 +140,8 @@ pub fn turing_add_transition(
         add_transition(e, from, to, read, write, direction)
     })
 }
-/// Проверяет и сохраняет правило перехода.
+/// Проверяет и сохраняет правило перехода; точный дубликат пропускается,
+/// конфликт по `(from, read)` заменяет старое правило.
 pub(super) fn add_transition(
     e: &mut AutomatonData,
     from: i32,
@@ -156,14 +158,24 @@ pub(super) fn add_transition(
     {
         return Err("Неизвестное состояние".into());
     }
-    check_unique_input(&e.transitions, from, &read, None)?;
     let id = generate_id(&e.transitions.iter().map(|t| t.id).collect());
     let t = TransitionData::new_turing(id, from, to, read, write, direction);
+    if let Some(existing) = e
+        .transitions
+        .iter()
+        .find(|x| x.from == from && x.symbol == t.symbol)
+        .cloned()
+    {
+        if existing.to == t.to && existing.output == t.output && existing.direction == t.direction {
+            return Ok(Vec::new());
+        }
+        e.transitions.retain(|x| x.id != existing.id);
+    }
     e.transitions.push(t.clone());
     Ok(vec![t])
 }
 
-/// Обновляет правило после проверки.
+/// Обновляет правило после проверки; конфликт по `(from, read)` пропускается.
 #[tauri::command]
 pub fn turing_update_transition(
     state: State<'_, AutomatonStore>,
@@ -182,7 +194,8 @@ pub fn turing_update_transition(
         update_transition(e, transition_id, read, write, direction)
     })
 }
-/// Проверяет и сохраняет правило перехода.
+/// Проверяет и сохраняет правило перехода; конфликт по `(from, read)`
+/// с другим правилом пропускается без мутации.
 pub(super) fn update_transition(
     e: &mut AutomatonData,
     transition_id: i32,
@@ -205,7 +218,13 @@ pub(super) fn update_transition(
         t.output = Some(w)
     }
     t.direction = direction.or(t.direction);
-    check_unique_input(&e.transitions, t.from, &t.symbol, Some(t.id))?;
+    let conflict = e
+        .transitions
+        .iter()
+        .any(|x| x.id != transition_id && x.from == t.from && x.symbol == t.symbol);
+    if conflict {
+        return Ok(vec![e.transitions[i].clone()]);
+    }
     e.transitions[i] = t.clone();
     Ok(vec![t])
 }

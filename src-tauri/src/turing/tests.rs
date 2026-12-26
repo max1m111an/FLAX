@@ -59,21 +59,54 @@ fn revisit_written_cell_and_accept_at_budget() {
 }
 
 #[test]
+fn add_transition_skips_exact_duplicate_and_keeps_last_conflict() {
+    use super::api::add_transition;
+    let mut e = AutomatonStore::new().create_with_type("Тест".into(), "q0", AutomatonType::TURING);
+    let mut q1 = e.states[0].clone();
+    q1.id = 1;
+    q1.isInitial = false;
+    e.states.push(q1);
+    let first =
+        add_transition(&mut e, 0, 0, "a".into(), "1".into(), Direction::R).unwrap()[0].clone();
+
+    let skipped = add_transition(&mut e, 0, 0, "a".into(), "1".into(), Direction::R).unwrap();
+    assert!(skipped.is_empty());
+    assert_eq!(e.transitions.len(), 1);
+    assert_eq!(e.transitions[0].id, first.id);
+
+    let second =
+        add_transition(&mut e, 0, 1, "a".into(), "2".into(), Direction::L).unwrap()[0].clone();
+    let third =
+        add_transition(&mut e, 0, 0, "a".into(), "3".into(), Direction::S).unwrap()[0].clone();
+
+    assert_ne!(second.id, first.id);
+    assert_ne!(third.id, second.id);
+    assert_eq!(e.transitions.len(), 1);
+    assert_eq!(e.transitions[0].id, third.id);
+    assert_eq!(e.transitions[0].to, 0);
+    assert_eq!(e.transitions[0].output, Some("3".into()));
+    assert_eq!(e.transitions[0].direction, Some(Direction::S));
+}
+
+#[test]
 fn duplicate_update_preserves_rule_and_loop_stops() {
     use super::api::{add_transition, update_transition};
     let mut e = AutomatonStore::new().create_with_type("Тест".into(), "q0", AutomatonType::TURING);
     add_transition(&mut e, 0, 0, "".into(), "".into(), Direction::S).unwrap();
-    let id = add_transition(&mut e, 0, 0, "a".into(), "a".into(), Direction::R).unwrap()[0].id;
+    let second =
+        add_transition(&mut e, 0, 0, "a".into(), "a".into(), Direction::R).unwrap()[0].clone();
     let before = serde_json::to_value(&e).unwrap();
-    assert!(
-        update_transition(
-            &mut e,
-            id,
-            Some("".into()),
-            Some("b".into()),
-            Some(Direction::L)
-        )
-        .is_err()
+    let unchanged = update_transition(
+        &mut e,
+        second.id,
+        Some("".into()),
+        Some("b".into()),
+        Some(Direction::L),
+    )
+    .unwrap();
+    assert_eq!(
+        serde_json::to_value(&unchanged).unwrap(),
+        serde_json::json!([second])
     );
     assert_eq!(before, serde_json::to_value(&e).unwrap());
     assert_eq!(before["transitions"][0]["output"], "");
