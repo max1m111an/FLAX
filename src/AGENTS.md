@@ -209,7 +209,7 @@ src/
 ### 6.3. `context/`
 | Контекст | Хук | Содержимое |
 |---|---|---|
-| `TabsContext` | `useTabs()`, `useCurrentTab()` | `tabs`, `addTab(model, type?)`, `openSettingsTab(icon)`, `removeTab(tab)` (с подтверждением при несохранённых изменениях), `updateTab(tab)`, `loadTab(path)`, `saveTab(tab, isSaveAs?)`. `useCurrentTab` возвращает вкладку автомата из контекста `ModelScene`. Экран находит её по `:id` из URL |
+| `TabsContext` | `useTabs()`, `useCurrentTab()` | `tabs`, `addTab(model, type?)`, `openSettingsTab(icon)`, `removeTab(tab)` (с подтверждением при несохранённых изменениях; для сохранённой вкладки с пропавшим `savedPath` показывает подтверждение с «Сохранить как...» и удаляет битую запись из истории), `updateTab(tab)`, `loadTab(path)`, `saveTab(tab, isSaveAs?)`. При ошибке открытия/сохранения по отсутствующему пути запись истории удаляется и показывается snackbar «Файл был перемещен или удален». `useCurrentTab` возвращает вкладку автомата из контекста `ModelScene`. Экран находит её по `:id` из URL |
 | `RecentFilesContext` | `useRecentFiles()` | `files: RecentFile[]`, `addFile(path, icon)`, `removeFile(path)`, `clearFiles()`; `localStorage["recent-files"]`, не больше 10 записей |
 | `SnackbarContext` | `useSnackbar()` | `showSnackbar(type: "warning" \| "success" \| "error", message)` |
 | `ThemeContext` | `useTheme()` | `theme: "Темная" \| "Светлая"`, `setTheme`; `localStorage["app-theme"]`, атрибут `data-theme` |
