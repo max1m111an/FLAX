@@ -174,8 +174,10 @@ src-tauri/
   `handler` регистрирует команды домена в диспетчере, `create_new_mealy` (создаёт запись через
   `AutomatonStore::create_with_type`), `add_mealy_transition`, `update_mealy_transition`, `data_to_mm`,
   `run_mealy`, `multi_run_mealy`. Полнота пакетного прогона зависит от суммы длин
-  прочитанных меток Unicode. Проверки непустых меток, запрета `$` и уникальности
-  `(from, input)` используют функции из `core::types`. Удаление переходов выполняется общим
+  прочитанных меток Unicode. Проверки непустых меток и запрета `$` используют функции
+  из `core::types`. Точный дубликат при добавлении пропускается, конфликт по
+  `(from, input)` заменяет существующий переход (остаётся последний); конфликтующее
+  обновление пропускается без мутации. Удаление переходов выполняется общим
   `fa::api::remove_transitions`. Команды над состояниями через `fa::api::apply_to_entry`
   вызывают `fa::api::{add_state, update_state, remove_state}`, передавая `is_final = None`.
 - **`mealy::jff`** — `to_jff` (`<type>mealy</type>`, целый вход в `<read>`, целый выход в `<transout>`,
@@ -311,8 +313,8 @@ snake_case-аргументы Rust в **camelCase на стороне JS** (`aut
 | `mealy_add_state` | как `fa_add_state` | `StateResult` | Делегирует в `fa_add_state`, `is_final` игнорируется |
 | `mealy_update_state` | как `fa_update_state` | `StateResult` | Делегирует в `fa_update_state`, `is_final` игнорируется |
 | `mealy_remove_state` | `automaton_id`, `state_id` | `StatusResult` | Делегирует в `fa_remove_state` |
-| `mealy_add_transition` | `automaton_id`, `from`, `to`, `input: String`, `output: String` | Список с созданным переходом | Вход и выход — полные метки. Запрещены пустые метки, `$` и дубли `(from, input)` |
-| `mealy_update_transition` | `automaton_id`, `transition_id`, `input: Option<String>`, `output: Option<String>` | Список с обновлённым переходом | Меняются только переданные метки, правила валидации сохраняются |
+| `mealy_add_transition` | `automaton_id`, `from`, `to`, `input: String`, `output: String` | Список с созданным переходом (пустой при пропуске) | Вход и выход — полные метки. Запрещены пустые метки и `$`. Точный дубликат пропускается, конфликт по `(from, input)` заменяет старый переход (остаётся последний) |
+| `mealy_update_transition` | `automaton_id`, `transition_id`, `input: Option<String>`, `output: Option<String>` | Список с обновлённым переходом | Меняются только переданные метки; пустая метка и `$` дают `400`, конфликт по `(from, input)` с другим переходом пропускается (возвращается неизменённый переход) |
 | `mealy_remove_transition` | `automaton_id`, `transitions_id: Vec<i32>` | `StatusResult` | Удаление переходов по списку id; неизвестный id — `400` |
 | `mealy_run_str` | `automaton_id`, `input: String` | `MealyRunResult` | Прогон с целыми метками и накопленной выходной строкой |
 | `mealy_multi_run` | `automaton_id`, `inputs: Vec<String>` | Список `MealyLineTest` | Для каждой строки вернуть выход и `isComplete` |

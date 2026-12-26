@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use crate::core::types::{check_unique_input, reject_eps};
+use crate::core::types::reject_eps;
 use tauri::State;
 
 use crate::core::api::{check_automaton_response, generate_id};
@@ -29,15 +29,17 @@ pub(crate) fn create_new_mealy(state: &AutomatonStore, name: Option<String>) -> 
 /// Добавляет в запись один переход машины Мили `from --input/output--> to`.
 ///
 /// Валидация выполняется до любых изменений, поэтому при `Err` запись не
-/// меняется. Алфавит выводится из переходов (`AutomatonData::get_alphabet`),
-/// поэтому здесь он не поддерживается.
+/// меняется. Точный дубликат пропускается (возвращается пустой список); при
+/// конфликте по `(from, input)` существующий переход заменяется новым, то есть
+/// остаётся последний. Алфавит выводится из переходов
+/// (`AutomatonData::get_alphabet`), поэтому здесь он не поддерживается.
 pub(crate) fn add_mealy_transition(
     entry: &mut AutomatonData,
     from: i32,
     to: i32,
     input: String,
     output: String,
-) -> Result<TransitionData, String> {
+) -> Result<Vec<TransitionData>, String> {
     let input = check_label(&input, "Входная метка перехода")?;
     let output = check_label(&output, "Выходная метка перехода")?;
     if !entry.states.iter().any(|s| s.id == from) {
@@ -47,21 +49,34 @@ pub(crate) fn add_mealy_transition(
         return Err(format!("Состояние {} не существует", to));
     }
     reject_eps(&input, Some(&output), "Мили")?;
-    check_unique_input(&entry.transitions, from, &input, None)?;
 
     let used: HashSet<i32> = entry.transitions.iter().map(|t| t.id).collect();
     let id = generate_id(&used);
     let created = TransitionData::new(id, from, to, input, Some(output));
+
+    if let Some(existing) = entry
+        .transitions
+        .iter()
+        .find(|t| t.from == from && t.symbol == created.symbol)
+        .cloned()
+    {
+        if existing.to == created.to && existing.output == created.output {
+            return Ok(Vec::new());
+        }
+        entry.transitions.retain(|t| t.id != existing.id);
+    }
+
     entry.transitions.push(created.clone());
-    Ok(created)
+    Ok(vec![created])
 }
 
 /// Обновляет метку `input` и/или `output` существующего перехода.
 ///
 /// `None` оставляет соответствующее поле без изменений; `from`/`to`/`id` никогда
 /// не меняются. Валидация выполняется до любых изменений, поэтому при `Err` запись
-/// не меняется. Конфликтующая пара `(from, input)` отклоняется, чтобы сохранить
-/// инвариант детерминизма машины Мили. Алфавит выводится из переходов
+/// не меняется. Конфликт с другим переходом по `(from, input)` пропускается без
+/// мутации (возвращается неизменённый переход), чтобы сохранить инвариант
+/// детерминизма машины Мили. Алфавит выводится из переходов
 /// (`AutomatonData::get_alphabet`), поэтому здесь он не поддерживается.
 pub(crate) fn update_mealy_transition(
     entry: &mut AutomatonData,
@@ -85,12 +100,13 @@ pub(crate) fn update_mealy_transition(
     }
 
     reject_eps(&updated.symbol, updated.output.as_deref(), "Мили")?;
-    check_unique_input(
-        &entry.transitions,
-        updated.from,
-        &updated.symbol,
-        Some(transition_id),
-    )?;
+    let conflict = entry
+        .transitions
+        .iter()
+        .any(|t| t.id != transition_id && t.from == updated.from && t.symbol == updated.symbol);
+    if conflict {
+        return Ok(entry.transitions[idx].clone());
+    }
 
     entry.transitions[idx] = updated.clone();
     Ok(updated)
@@ -235,6 +251,7 @@ pub fn mealy_remove_state(
 }
 
 /// Добавляет один переход машины Мили `from --input/output--> to`.
+/// Точный дубликат пропускается, конфликт по `(from, input)` заменяет старый переход.
 #[tauri::command]
 pub fn mealy_add_transition(
     state: State<'_, AutomatonStore>,
@@ -244,13 +261,13 @@ pub fn mealy_add_transition(
     input: String,
     output: String,
 ) -> Result<Vec<TransitionData>, Response> {
-    let created = apply_to_entry(&state, automaton_id, |entry| {
+    apply_to_entry(&state, automaton_id, |entry| {
         add_mealy_transition(entry, from, to, input, output)
-    })?;
-    Ok(vec![created])
+    })
 }
 
 /// Частично обновляет переход машины Мили, сохраняя детерминизм и запрет `$`.
+/// Конфликтующий переход пропускается без мутации.
 #[tauri::command]
 pub fn mealy_update_transition(
     state: State<'_, AutomatonStore>,

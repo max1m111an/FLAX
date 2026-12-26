@@ -43,9 +43,22 @@ fn mealy_entry() -> AutomatonData {
 /// Машина из двух состояний: `0 --a/1--> 1 --b/0--> 0`.
 fn run_entry() -> AutomatonData {
     let mut entry = mealy_entry();
-    add_mealy_transition(&mut entry, 0, 1, "a".to_string(), "1".to_string()).expect("переход a");
-    add_mealy_transition(&mut entry, 1, 0, "b".to_string(), "0".to_string()).expect("переход b");
+    add_one(&mut entry, 0, 1, "a", "1");
+    add_one(&mut entry, 1, 0, "b", "0");
     entry
+}
+
+/// Добавляет один переход машины Мили и возвращает созданный переход.
+fn add_one(
+    entry: &mut AutomatonData,
+    from: i32,
+    to: i32,
+    input: &str,
+    output: &str,
+) -> TransitionData {
+    add_mealy_transition(entry, from, to, input.to_string(), output.to_string())
+        .expect("переход создан")
+        .remove(0)
 }
 
 #[test]
@@ -240,8 +253,7 @@ fn create_new_assigns_fresh_ids() {
 fn add_transition_stores_output_and_extends_alphabet() {
     let mut entry = mealy_entry();
 
-    let created = add_mealy_transition(&mut entry, 0, 1, "a".to_string(), "1".to_string())
-        .expect("переход должен создаться");
+    let created = add_one(&mut entry, 0, 1, "a", "1");
 
     assert_eq!(created.from, 0);
     assert_eq!(created.to, 1);
@@ -255,10 +267,8 @@ fn add_transition_stores_output_and_extends_alphabet() {
 fn add_transition_assigns_fresh_ids() {
     let mut entry = mealy_entry();
 
-    let first = add_mealy_transition(&mut entry, 0, 1, "a".to_string(), "0".to_string())
-        .expect("первый переход");
-    let second = add_mealy_transition(&mut entry, 1, 0, "b".to_string(), "1".to_string())
-        .expect("второй переход");
+    let first = add_one(&mut entry, 0, 1, "a", "0");
+    let second = add_one(&mut entry, 1, 0, "b", "1");
 
     assert_ne!(first.id, second.id);
     assert_eq!(entry.transitions.len(), 2);
@@ -275,17 +285,46 @@ fn add_transition_fails_on_unknown_states() {
 }
 
 #[test]
-fn add_transition_fails_on_conflicting_input() {
+fn add_transition_replaces_conflicting_input() {
     let mut entry = mealy_entry();
-    add_mealy_transition(&mut entry, 0, 1, "a".to_string(), "0".to_string())
-        .expect("первый переход");
+    let first = add_one(&mut entry, 0, 1, "a", "0");
 
-    let err = add_mealy_transition(&mut entry, 0, 0, "a".to_string(), "1".to_string())
-        .expect_err("конфликт должен падать");
+    let replaced = add_mealy_transition(&mut entry, 0, 0, "a".to_string(), "1".to_string())
+        .expect("конфликтующий переход заменяется")
+        .remove(0);
 
-    assert!(err.contains('a'));
+    assert_ne!(replaced.id, first.id);
+    assert_eq!(replaced.from, 0);
+    assert_eq!(replaced.to, 0);
+    assert_eq!(replaced.symbol, "a");
+    assert_eq!(replaced.output, Some("1".to_string()));
     assert_eq!(entry.transitions.len(), 1);
-    assert_eq!(entry.transitions[0].output, Some("0".to_string()));
+    assert_eq!(entry.transitions[0].id, replaced.id);
+    assert_eq!(entry.transitions[0].output, Some("1".to_string()));
+}
+
+#[test]
+fn add_transition_skips_exact_duplicate_and_keeps_last_conflict() {
+    let mut entry = mealy_entry();
+    let first = add_one(&mut entry, 0, 1, "123", "1");
+
+    let skipped =
+        add_mealy_transition(&mut entry, 0, 1, "123".to_string(), "1".to_string()).unwrap();
+    assert!(skipped.is_empty());
+    assert_eq!(entry.transitions.len(), 1);
+    assert_eq!(entry.transitions[0].id, first.id);
+
+    let second = add_mealy_transition(&mut entry, 0, 1, "123".to_string(), "2".to_string())
+        .unwrap()
+        .remove(0);
+    let third = add_mealy_transition(&mut entry, 0, 1, "123".to_string(), "3".to_string())
+        .unwrap()
+        .remove(0);
+
+    assert_ne!(second.id, third.id);
+    assert_eq!(entry.transitions.len(), 1);
+    assert_eq!(entry.transitions[0].id, third.id);
+    assert_eq!(entry.transitions[0].output, Some("3".to_string()));
 }
 
 #[test]
@@ -301,12 +340,10 @@ fn add_transition_rejects_epsilon() {
 fn add_transition_accepts_multi_char_labels() {
     let mut entry = mealy_entry();
 
-    let first = add_mealy_transition(&mut entry, 0, 1, "123".to_string(), "01".to_string())
-        .expect("вход и выход могут быть строками любой длины");
+    let first = add_one(&mut entry, 0, 1, "123", "01");
     assert_eq!(first.symbol, "123");
     assert_eq!(first.output, Some("01".to_string()));
-    let second =
-        add_mealy_transition(&mut entry, 1, 0, "b".to_string(), "0".to_string()).expect("b");
+    let second = add_one(&mut entry, 1, 0, "b", "0");
     assert_eq!(second.symbol, "b");
     assert_eq!(
         entry.get_alphabet(),
@@ -329,8 +366,8 @@ fn add_transition_accepts_multi_char_labels() {
 #[test]
 fn added_transitions_build_mm_with_outputs() {
     let mut entry = mealy_entry();
-    add_mealy_transition(&mut entry, 0, 1, "a".to_string(), "1".to_string()).expect("a");
-    add_mealy_transition(&mut entry, 1, 0, "b".to_string(), "0".to_string()).expect("b");
+    add_one(&mut entry, 0, 1, "a", "1");
+    add_one(&mut entry, 1, 0, "b", "0");
 
     let mut builder = MMl::builder().set_initial(0);
     for &s in entry.states.iter().map(|s| &s.id) {
@@ -355,8 +392,7 @@ fn added_transitions_build_mm_with_outputs() {
 #[test]
 fn update_transition_changes_symbol_and_output() {
     let mut entry = mealy_entry();
-    let created =
-        add_mealy_transition(&mut entry, 0, 1, "a".to_string(), "0".to_string()).expect("переход");
+    let created = add_one(&mut entry, 0, 1, "a", "0");
 
     let updated = update_mealy_transition(
         &mut entry,
@@ -378,8 +414,7 @@ fn update_transition_changes_symbol_and_output() {
 #[test]
 fn update_transition_keeps_fields_when_none() {
     let mut entry = mealy_entry();
-    let created =
-        add_mealy_transition(&mut entry, 0, 1, "a".to_string(), "0".to_string()).expect("переход");
+    let created = add_one(&mut entry, 0, 1, "a", "0");
 
     let updated = update_mealy_transition(&mut entry, created.id, None, None).expect("обновление");
 
@@ -391,8 +426,7 @@ fn update_transition_keeps_fields_when_none() {
 #[test]
 fn update_transition_reflects_new_symbol_in_derived_alphabet() {
     let mut entry = mealy_entry();
-    let created =
-        add_mealy_transition(&mut entry, 0, 1, "a".to_string(), "0".to_string()).expect("переход");
+    let created = add_one(&mut entry, 0, 1, "a", "0");
 
     update_mealy_transition(&mut entry, created.id, Some("b".to_string()), None)
         .expect("обновление");
@@ -403,7 +437,7 @@ fn update_transition_reflects_new_symbol_in_derived_alphabet() {
 #[test]
 fn update_transition_fails_on_unknown_transition() {
     let mut entry = mealy_entry();
-    add_mealy_transition(&mut entry, 0, 1, "a".to_string(), "0".to_string()).expect("переход");
+    add_one(&mut entry, 0, 1, "a", "0");
 
     let err = update_mealy_transition(&mut entry, 999, Some("b".to_string()), None)
         .expect_err("неизвестный переход должен падать");
@@ -414,17 +448,17 @@ fn update_transition_fails_on_unknown_transition() {
 }
 
 #[test]
-fn update_transition_fails_on_conflicting_input() {
+fn update_transition_skips_conflicting_input() {
     let mut entry = mealy_entry();
-    add_mealy_transition(&mut entry, 0, 1, "a".to_string(), "0".to_string())
-        .expect("первый переход");
-    let second = add_mealy_transition(&mut entry, 0, 0, "b".to_string(), "1".to_string())
-        .expect("второй переход");
+    add_one(&mut entry, 0, 1, "a", "0");
+    let second = add_one(&mut entry, 0, 0, "b", "1");
 
-    let err = update_mealy_transition(&mut entry, second.id, Some("a".to_string()), None)
-        .expect_err("конфликт по (from, input) должен падать");
+    let unchanged = update_mealy_transition(&mut entry, second.id, Some("a".to_string()), None)
+        .expect("конфликтующий переход пропускается");
 
-    assert!(err.contains('a'));
+    assert_eq!(unchanged.id, second.id);
+    assert_eq!(unchanged.symbol, "b");
+    assert_eq!(unchanged.output, Some("1".to_string()));
     assert_eq!(entry.transitions[1].symbol, "b".to_string());
     assert_eq!(entry.transitions[1].output, Some("1".to_string()));
 }
@@ -432,10 +466,8 @@ fn update_transition_fails_on_conflicting_input() {
 #[test]
 fn update_transition_allows_same_symbol_from_other_state() {
     let mut entry = mealy_entry();
-    add_mealy_transition(&mut entry, 0, 1, "a".to_string(), "0".to_string())
-        .expect("первый переход");
-    let second = add_mealy_transition(&mut entry, 1, 0, "b".to_string(), "1".to_string())
-        .expect("второй переход");
+    add_one(&mut entry, 0, 1, "a", "0");
+    let second = add_one(&mut entry, 1, 0, "b", "1");
 
     update_mealy_transition(&mut entry, second.id, Some("a".to_string()), None)
         .expect("другой источник не конфликтует");
@@ -446,8 +478,7 @@ fn update_transition_allows_same_symbol_from_other_state() {
 #[test]
 fn update_transition_rejects_epsilon() {
     let mut entry = mealy_entry();
-    let created =
-        add_mealy_transition(&mut entry, 0, 1, "a".to_string(), "0".to_string()).expect("переход");
+    let created = add_one(&mut entry, 0, 1, "a", "0");
 
     assert!(update_mealy_transition(&mut entry, created.id, Some("$".to_string()), None).is_err());
     assert!(update_mealy_transition(&mut entry, created.id, None, Some("$".to_string())).is_err());
@@ -458,10 +489,8 @@ fn update_transition_rejects_epsilon() {
 #[test]
 fn remove_transition_removes_by_id() {
     let mut entry = mealy_entry();
-    let first = add_mealy_transition(&mut entry, 0, 1, "a".to_string(), "0".to_string())
-        .expect("первый переход");
-    let second = add_mealy_transition(&mut entry, 1, 0, "b".to_string(), "1".to_string())
-        .expect("второй переход");
+    let first = add_one(&mut entry, 0, 1, "a", "0");
+    let second = add_one(&mut entry, 1, 0, "b", "1");
 
     remove_transitions(&mut entry, &[first.id]).expect("удаление");
 
@@ -473,8 +502,7 @@ fn remove_transition_removes_by_id() {
 #[test]
 fn remove_transition_fails_on_unknown_id() {
     let mut entry = mealy_entry();
-    let created =
-        add_mealy_transition(&mut entry, 0, 1, "a".to_string(), "0".to_string()).expect("переход");
+    let created = add_one(&mut entry, 0, 1, "a", "0");
 
     let err = remove_transitions(&mut entry, &[created.id + 1])
         .expect_err("неизвестный переход должен падать");
@@ -486,8 +514,7 @@ fn remove_transition_fails_on_unknown_id() {
 #[test]
 fn remove_transition_updates_derived_alphabet() {
     let mut entry = mealy_entry();
-    let created =
-        add_mealy_transition(&mut entry, 0, 1, "a".to_string(), "0".to_string()).expect("переход");
+    let created = add_one(&mut entry, 0, 1, "a", "0");
 
     remove_transitions(&mut entry, &[created.id]).expect("удаление");
 
