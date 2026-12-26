@@ -175,18 +175,18 @@ export const useStateActions = () => {
                             return response;
                         }
 
-                        else if (isInitial && oldInitialStateId !== undefined && s.id === oldInitialStateId) {
-                            showSnackbar("warning", "Начальное состояние было переопределено");
+                        if (isInitial) {
                             return { ...s, isInitial: false };
                         }
 
-                        else {
-                            return s;
-                        }
+                        return s;
                     }),
                 },
             };
             updateTab(newTabData);
+            if (isInitial && oldInitialStateId !== undefined && oldInitialStateId !== stateId) {
+                showSnackbar("warning", "Начальное состояние было переопределено");
+            }
         } catch (error) {
             showSnackbar("error", `Ошибка при обновлении состояния: ${error instanceof Error ? error.message : String(error)}`);
         }
@@ -209,9 +209,13 @@ export const useStateActions = () => {
     };
 
     const handleXChange = async (x: string) => {
-        const newValue = parseInt(x);
-
         if (selectedStateId === null) return;
+
+        const newValue = parseInt(x, 10);
+        if (Number.isNaN(newValue)) {
+            showSnackbar("error", "Координата X должна быть числом");
+            return;
+        }
 
         const payload = {
             type: currentTab.type,
@@ -222,10 +226,13 @@ export const useStateActions = () => {
     };
 
     const handleYChange = async (y: string) => {
-
-        const newValue = parseInt(y);
-
         if (selectedStateId === null) return;
+
+        const newValue = parseInt(y, 10);
+        if (Number.isNaN(newValue)) {
+            showSnackbar("error", "Координата Y должна быть числом");
+            return;
+        }
 
         const payload = {
             type: currentTab.type,
