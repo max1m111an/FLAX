@@ -1,3 +1,5 @@
+import { PdaTransitionEditor } from "@/components/PdaTransitionEditor/PdaTransitionEditor.tsx";
+import { serializePdaEntry } from "@/utils/pdaRules.ts";
 import { Modal } from "@/components/Modal/Modal.tsx";
 import { Button } from "@/components/ui/Button/Button.tsx";
 import { State } from "@/components/State/State.tsx";
@@ -133,6 +135,8 @@ export default function ModelCanvasWidget<K extends AutomatonType>({ automaton }
     const handleTransitionDeleteRequest = useCallback((transitionId: number) => {
         removeTransition(transitionId);
     }, [ removeTransition ]);
+
+    const inlinePair = draftEdge ?? (type === "PDA" ? targetTransitionsPair : null);
 
     const CURVE = 40;
 
@@ -368,12 +372,12 @@ export default function ModelCanvasWidget<K extends AutomatonType>({ automaton }
                 )}
             </svg>
 
-            {draftEdge && (((): React.ReactNode => {
+            {inlinePair && (((): React.ReactNode => {
                 let inputX = 0;
                 let inputY = 0;
 
-                if (draftEdge.from === draftEdge.to) {
-                    const state = automaton.states.find((s) => s.id === draftEdge.from);
+                if (inlinePair.from === inlinePair.to) {
+                    const state = automaton.states.find((s) => s.id === inlinePair.from);
                     if (!state) return null;
 
                     const loop = buildSelfLoop(state.x, state.y);
@@ -382,12 +386,27 @@ export default function ModelCanvasWidget<K extends AutomatonType>({ automaton }
                     inputX = loop.textX;
                     inputY = loop.textY;
                 } else {
-                    const fakeEdge = { id: -1, from: draftEdge.from, to: draftEdge.to, symbol: "" } as TransitionModel;
+                    const fakeEdge = { id: -1, from: inlinePair.from, to: inlinePair.to, symbol: "" } as TransitionModel;
                     const points = calculatePoints(fakeEdge, automaton.states);
                     if (!points) return null;
 
                     inputX = (points.x1 + points.x2) / 2;
                     inputY = (points.y1 + points.y2) / 2;
+                }
+
+                if (type === "PDA") {
+                    return <PdaTransitionEditor
+                        key={ `${inlinePair.from}-${inlinePair.to}-${draftEdge ? "new" : "edit"}` }
+                        x={ inputX } y={ inputY } creating={ !!draftEdge }
+                        entries={ draftEdge ? [] : TABLE_CONFIGS.PDA.toEditorEntries(modalTransitions as TransitionByType["PDA"][]) }
+                        onClose={ () => { setDraftEdge(null); handleModalClose(); } }
+                        onSave={ async (entries) => {
+                            if (draftEdge) return addTransition(inlinePair.from, inlinePair.to, serializePdaEntry(entries[0]));
+                            const result = await applyTransitionsEdit(inlinePair.from, inlinePair.to, entries);
+                            if (result.errors.length) throw new Error(result.errors.join("; "));
+                            return true;
+                        } }
+                    />;
                 }
 
                 return (
@@ -404,7 +423,7 @@ export default function ModelCanvasWidget<K extends AutomatonType>({ automaton }
                         } }
                         onKeyDown={ (e) => {
                             if (e.key === "Enter") {
-                                handleAddTransition(draftEdge.from, draftEdge.to, (e.target as HTMLInputElement).value);
+                                handleAddTransition(inlinePair.from, inlinePair.to, (e.target as HTMLInputElement).value);
                             } else if (e.key === "Escape") {
                                 setDraftEdge(null);
                             }
@@ -412,7 +431,7 @@ export default function ModelCanvasWidget<K extends AutomatonType>({ automaton }
                         onBlur={ (e) => {
                             const val = (e.target as HTMLInputElement).value;
                             if (val.trim()) {
-                                handleAddTransition(draftEdge.from, draftEdge.to, val);
+                                handleAddTransition(inlinePair.from, inlinePair.to, val);
                             } else {
                                 setDraftEdge(null);
                             }
@@ -479,7 +498,7 @@ export default function ModelCanvasWidget<K extends AutomatonType>({ automaton }
                 </Modal>
             )}
             <EditTransitionsModal
-                isOpen={ openModal }
+                isOpen={ openModal && type !== "PDA" }
                 type={ type }
                 pair={ targetTransitionsPair }
                 transitions={ modalTransitions }

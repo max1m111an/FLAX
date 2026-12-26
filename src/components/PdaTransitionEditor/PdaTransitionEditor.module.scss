@@ -1,0 +1,44 @@
+.editor {
+  position: absolute;
+  transform: translateX(-50%);
+  z-index: 950;
+  width: 352px;
+  padding: 12px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-base);
+  border-radius: 10px;
+  color: var(--text-primary);
+  display: grid;
+  gap: 8px;
+}
+.rows {
+  max-height: 240px;
+  overflow: auto;
+  display: grid;
+  gap: 8px;
+}
+.row {
+  display: flex;
+  gap: 8px;
+  align-items: end;
+  label {
+    flex: 1;
+    min-width: 0;
+    font-size: 12px;
+    display: grid;
+    gap: 4px;
+  }
+  input { min-width: 0; font-family: monospace; }
+}
+.hint { color: var(--text-secondary); font-size: 12px; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.remove {
+  width: 32px;
+  height: 36px;
+  color: var(--red-main);
+  background: var(--bg-input);
+  border: 1px solid var(--border-base);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.editor :focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }

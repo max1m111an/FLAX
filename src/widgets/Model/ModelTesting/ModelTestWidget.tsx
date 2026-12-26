@@ -1,3 +1,4 @@
+import { pdaGraphKey } from "@/utils/pdaRules.ts";
 import Cancel from "@/assets/svg/Cancel.svg?react";
 import SoloTesting from "./SoloTesting.tsx";
 import MultiTesting from "./MultiTesting.tsx";
@@ -59,10 +60,10 @@ export default function ModelTestWidget() {
             </div>
             <div className={ styles.testTypeWrapper }>
                 {typeTest === "solo" && (
-                    <SoloTesting />
+                    <SoloTesting key={ currentTab.type === "PDA" ? pdaGraphKey(currentTab.automaton) : currentTab.id } />
                 )}
                 {typeTest === "multi" && (
-                    <MultiTesting />
+                    <MultiTesting key={ currentTab.type === "PDA" ? pdaGraphKey(currentTab.automaton) : currentTab.id } />
                 )}
             </div>
         </div>

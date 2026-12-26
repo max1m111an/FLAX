@@ -1,3 +1,4 @@
+import { pdaService } from "@/services/pdaService.ts";
 import { IAutomatonService } from "./IAutomatonService";
 import { faService } from "./faService";
 import { AutomatonType } from "@/types/Payloads.ts";
@@ -8,6 +9,7 @@ import { mealyService } from "@/services/mealyService.ts";
 export type AnyAutomatonService = IAutomatonService<any, any, any, any, any>;
 
 const services: Partial<Record<AutomatonType, AnyAutomatonService>> = {
+    PDA: pdaService,
     TURING: turingService,
     "FA": faService,
     "MEALY": mealyService,
@@ -15,7 +17,7 @@ const services: Partial<Record<AutomatonType, AnyAutomatonService>> = {
 };
 
 const isSupportedType = (type: string): type is AutomatonType => {
-    return type === "FA" || type === "MEALY" || type === "MOORE" || type === "TURING";
+    return type === "PDA" || type === "FA" || type === "MEALY" || type === "MOORE" || type === "TURING";
 };
 
 export const modelServiceRegistry = {

@@ -1,0 +1,21 @@
+.outcome { font-size: 15px; }
+.accepted { color: var(--green-main); }
+.rejected { color: var(--red-main); }
+.limitReached { color: var(--accent-primary); }
+.input, .stack {
+  font-family: monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 8px;
+  border: 1px solid var(--border-base);
+  border-radius: 6px;
+}
+.read { color: var(--green-main); }
+.cursor { border-bottom: 2px solid var(--accent-primary); }
+.historyRow {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 8px;
+  font-size: 12px;
+  code { grid-column: 1 / -1; white-space: pre-wrap; overflow-wrap: anywhere; }
+}

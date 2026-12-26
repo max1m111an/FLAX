@@ -1,3 +1,4 @@
+import { pdaOutcomes } from "@/utils/pdaRules.ts";
 import { outcomes } from "@/utils/turingRules.ts";
 import React from "react";
 import clsx from "clsx";
@@ -51,11 +52,19 @@ const outputTable: TableConfig = {
 };
 
 export const TABLE_CONFIGS: Record<string, TableConfig> = {
+    PDA: {
+        header: "Исход · конфигурации",
+        getRowClass: (trace) => "configCount" in trace
+            ? trace.outcome === "accepted" ? styles.rowAccepted : trace.outcome === "rejected" ? styles.rowRejected : ""
+            : "",
+        renderInputCell: (trace) => <code>{ JSON.stringify(trace.line) }</code>,
+        renderResultCell: (trace) => "configCount" in trace && <td className={ styles.tableCell }>{ pdaOutcomes[trace.outcome] } · { trace.configCount }</td>,
+    },
     TURING: {
         header: "Результат",
         getRowClass: (trace) => "outcome" in trace && trace.outcome === "accepted" ? styles.rowAccepted : "",
         renderInputCell: (trace) => <code>{JSON.stringify(trace.line)}</code>,
-        renderResultCell: (trace) => "outcome" in trace && <td>{outcomes[trace.outcome]} · {trace.stepCount}</td>,
+        renderResultCell: (trace) => "stepCount" in trace && <td>{outcomes[trace.outcome]} · {trace.stepCount}</td>,
     },
     FA: {
         header: "Статус",

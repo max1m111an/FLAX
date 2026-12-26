@@ -1,3 +1,4 @@
+import { formatPdaEntry, serializePdaEntry, parsePdaEntry } from "@/utils/pdaRules.ts";
 import { AutomatonType } from "@/types/Payloads.ts";
 import { TransitionByType, TransitionEditorEntry, TransitionModel } from "@/types/Automaton.ts";
 import { parseRule, formatRule } from "@/utils/turingRules.ts";
@@ -50,6 +51,21 @@ const inputLabels: TableConfig<TransitionByType["FA"]> = {
 };
 
 export const TABLE_CONFIGS: AutomatonConfigs = {
+    PDA: {
+        separator: "; ",
+        inlinePlaceholder: "read / pop / push",
+        editorPlaceholder: "read / pop / push",
+        editorHint: "Три метки: read, pop, push. eps — «$». Пробелы значимы.",
+        formatTransition: formatPdaEntry,
+        toEditorEntries: (transitions) => transitions.map(({ symbol, pop, push }) => ({ symbol, pop, push })),
+        serializeTransitionsForEditor: (transitions) => transitions.map(serializePdaEntry).join("\n"),
+        parseTransitionsForEditor: (text) => text.split("\n").filter(Boolean).map(parsePdaEntry),
+        getComparableValue: (entries) => entries.map(serializePdaEntry).sort().join("\n"),
+        entryKey: serializePdaEntry,
+        transitionKey: serializePdaEntry,
+        getUpdateChanges: () => null,
+        serializeEntryForAdd: serializePdaEntry,
+    },
     TURING: {
         separator: "; ",
         inlinePlaceholder: "1 0 R",

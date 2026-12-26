@@ -1,3 +1,4 @@
+import { pdaGraphKey } from "@/utils/pdaRules.ts";
 import { createContext, useContext, useState, ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { ROUTES } from "@/configs/RoutesConst.ts";
@@ -81,7 +82,13 @@ export const TabsProvider = ({ children }: { children: ReactNode }) => {
     };
 
     const updateTab = (updatedTab: AppTab) => {
-        setTabs((prev) => prev.map((t) => t.id === updatedTab.id ? updatedTab : t));
+        setTabs((prev) => prev.map((t) => {
+            if (t.id !== updatedTab.id) return t;
+            if (t.type === "PDA" && pdaGraphKey(t.automaton) !== pdaGraphKey(updatedTab.automaton)) {
+                return { ...updatedTab, selectedState: null, selectedTransition: null, pendingTestLine: null, pendingTraces: null };
+            }
+            return updatedTab;
+        }));
     };
 
     const saveTab = async (currentTab: AppTab, isSaveAs: boolean = false): Promise<boolean> => {

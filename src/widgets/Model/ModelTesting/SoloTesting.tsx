@@ -1,3 +1,5 @@
+import { PdaTrace } from "@/components/PdaTrace/PdaTrace.tsx";
+import { useTabs } from "@/context/TabsContext.tsx";
 import styles from "./ModelTestWidget.module.scss";
 import React from "react";
 import { TuringTape } from "@/components/TuringTape/TuringTape.tsx";
@@ -28,6 +30,7 @@ export default function SoloTesting() {
         handleReset,
     } = useTesting();
 
+    const { updateTab } = useTabs();
     const displayBranches = branches.length ? branches : [ { number: 1, trace: { steps: [], isFinal: false } } ];
 
     return (
@@ -40,6 +43,11 @@ export default function SoloTesting() {
                     disabled={ isPlay }
                     onChange={ (e: React.ChangeEvent<HTMLInputElement>) => setTestLine(e.target.value) }
                 />
+                { currentTab.type === "PDA" && <label>Лимит конфигураций
+                    <Textfield type="number" min={ 1 } max={ 10000 } step={ 1 } disabled={ isPlay }
+                        value={ currentTab.pdaMaxConfigs ?? 10000 }
+                        onChange={ (e) => updateTab({ ...currentTab, pdaMaxConfigs: Number(e.target.value) }) } />
+                </label> }
                 {isPlay ? (
                     <>
                         <Button variant="control" onClick={ handleStepBack } disabled={ currentIndex === 0 }>
@@ -64,7 +72,10 @@ export default function SoloTesting() {
             </div>
             {isPlay && (
                 <div className={ styles.branchRow } role="region" aria-label="Ветви трассировки" tabIndex={ 0 }>
-                    {displayBranches.map(({ trace, number }) => trace.turing ? (
+                    {displayBranches.map(({ trace, number }) => trace.pda ? (
+                        <PdaTrace key={ number } run={ trace.pda } input={ testLine } index={ currentIndex }
+                            states={ currentTab.automaton.states } />
+                    ) : trace.turing ? (
                         <TuringTape
                             key={ number }
                             input={ testLine }

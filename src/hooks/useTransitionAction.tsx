@@ -41,8 +41,10 @@ export const useTransitionAction = () => {
                 },
             };
             updateTab(newTabData);
+            return true;
         } catch (error) {
-            showSnackbar("error", `Ошибка при добавлении перехода: ${error instanceof Error ? error.message : String(error)}`);
+            showSnackbar("error", `Ошибка при добавлении перехода: ${getErrorMessage(error)}`);
+            return false;
         }
     };
 
@@ -173,7 +175,7 @@ export const useTransitionAction = () => {
         const deleteIds = originalPair
             .filter((t) => !desiredByKey.has(config.transitionKey(t)))
             .map((t) => t.id);
-        if (currentTab.type !== "TURING" || errors.length === 0) {
+        if (![ "TURING", "PDA" ].includes(currentTab.type) || errors.length === 0) {
             await deleteByIds(deleteIds);
         }
 

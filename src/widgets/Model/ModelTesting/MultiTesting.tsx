@@ -3,7 +3,7 @@ import ListVideo from "@/assets/svg/ListVideo.svg?react";
 import FileDown from "@/assets/svg/FileDown.svg?react";
 import Uploud from "@/assets/svg/Uploud.svg?react";
 import { Button } from "@/components/ui/Button/Button.tsx";
-import { TextArea } from "@/components/ui/Textfield/Textfield.tsx";
+import { TextArea, Textfield } from "@/components/ui/Textfield/Textfield.tsx";
 import { Typography } from "@/components/ui/Typography/Typography.tsx";
 import styles from "./ModelTestWidget.module.scss";
 import { useCurrentTab, useTabs } from "@/context/TabsContext.tsx";
@@ -37,7 +37,7 @@ export default function MultiTesting() {
 
     const handleOpenStep = async (line: string) => {
         try {
-            const response = await service.runStr(currentTab.id, currentTab.type === "TURING" ? line : compactTestInput(line));
+            const response = await service.runStr(currentTab.id, [ "TURING", "PDA" ].includes(currentTab.type) ? line : compactTestInput(line), { maxConfigs: currentTab.pdaMaxConfigs });
             updateTab({
                 ...currentTab,
                 testMode: "solo",
@@ -45,7 +45,7 @@ export default function MultiTesting() {
                 pendingTraces: response,
             });
         } catch (error) {
-            showSnackbar("error", error instanceof Error ? error.message : String(error));
+            showSnackbar("error", typeof error === "object" && error !== null && "message" in error ? String(error.message) : String(error));
         }
     };
 
@@ -55,7 +55,8 @@ export default function MultiTesting() {
             const lines = testLine?.split(/\r?\n/) || [];
             const response = await service.runMultipleStr(
                 currentTab.id,
-                currentTab.type === "TURING" ? lines : lines.map(compactTestInput),
+                [ "TURING", "PDA" ].includes(currentTab.type) ? lines : lines.map(compactTestInput),
+                { maxConfigs: currentTab.pdaMaxConfigs },
             );
             setTraces(response.map((trace: LineTest, index: number) => ({
                 ...trace,
@@ -63,7 +64,7 @@ export default function MultiTesting() {
             })));
             setIsPlay(true);
         } catch (error) {
-            showSnackbar("error", error instanceof Error ? error.message : String(error));
+            showSnackbar("error", typeof error === "object" && error !== null && "message" in error ? String(error.message) : String(error));
         }
         setIsLoading(false);
     };
@@ -75,7 +76,7 @@ export default function MultiTesting() {
             const response = await service.generateTestInputs(currentTab.id);
             setTestInput(response.join("\n"));
         } catch (error) {
-            showSnackbar("error", error instanceof Error ? error.message : String(error));
+            showSnackbar("error", typeof error === "object" && error !== null && "message" in error ? String(error.message) : String(error));
         }
     };
 
@@ -127,6 +128,11 @@ export default function MultiTesting() {
             </div>
             <div className={ styles.multiOutput }>
                 <div className={ styles.traceControls }>
+                    { currentTab.type === "PDA" && <label>Лимит конфигураций
+                        <Textfield type="number" min={ 1 } max={ 10000 } step={ 1 } disabled={ isPlay || isLoading }
+                            value={ currentTab.pdaMaxConfigs ?? 10000 }
+                            onChange={ (e) => updateTab({ ...currentTab, pdaMaxConfigs: Number(e.target.value) }) } />
+                    </label> }
                     {isPlay ? (
                         <Button variant="control" onClick={ handleReset }>
                             <Reset /> Сброс

@@ -27,6 +27,7 @@ export interface FATab extends BaseTab{
     selectedNodeId: number | null;
     testMode: string;
     testInput: string;
+    pdaMaxConfigs?: number;
     pendingTestLine: string | null;
     pendingTraces: Trace<RunStep>[] | null;
 }

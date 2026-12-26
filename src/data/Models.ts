@@ -1,3 +1,4 @@
+import Stack from "@/assets/svg/ListVideo.svg?react";
 import Processor from "@/assets/svg/Processor.svg?react";
 import CircleDot from "@/assets/svg/CircleDot.svg?react";
 import Mealy from "@/assets/svg/Mealy.svg?react";
@@ -6,6 +7,12 @@ import { Model } from "@/types/Automaton.ts";
 
 
 export const models: Model[] = [
+    {
+        type: "PDA",
+        title: "Магазинный автомат",
+        icon: Stack,
+        description: "Недетерминированный автомат с магазинной памятью",
+    },
     {
         type: "FA",
         title: "Конечный автомат",

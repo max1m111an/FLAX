@@ -387,7 +387,7 @@ snake_case-аргументы Rust в **camelCase на стороне JS** (`aut
 ## 11. Магазинный автомат (`PDA`)
 
 - `.gitignore` разрешает отслеживание отчёта `PDA_FRONTEND.md`.
-- Модуль `src/pda/`: `types.rs` — проверенная модель `Pda`, `api.rs` — команды и чистые хелперы, `tests.rs` — тесты; `jff/{mod.rs,tests.rs}` — JFF и его тесты. Контракт задания — [PDA.md](PDA.md), интеграция интерфейса — [PDA_FRONTEND.md](PDA_FRONTEND.md).
+- Модуль `src/pda/`: `types.rs` — проверенная модель `Pda`, `api.rs` — команды и чистые хелперы, `tests.rs` — тесты; `jff/{mod.rs,tests.rs}` — JFF и его тесты. Контракт задания — [PDA.md](../promts/PDA.md), интеграция интерфейса — [PDA_FRONTEND.md](../promts/PDA_FRONTEND.md).
 - `AutomatonType::PDA`, `TransitionData::new_pda(id, from, to, read, pop, push)`: чтение в `symbol`, обязательные `pop` и `push`, `output = direction = None`. Старые конструкторы и JSON прежних типов сохранены.
 - `AutomatonStore::create_with_type` создаёт начальное q0 (ID 0), `isFinal = Some(false)`, `output = None`. Имя по умолчанию «Магазинный автомат».
 - Модель проверяет уникальность ID, концы, метки и полные дубликаты правил. Запуск требует ровно одно начальное состояние; редактор и JFF допускают незавершённый граф без начального состояния.

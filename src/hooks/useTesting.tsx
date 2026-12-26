@@ -188,12 +188,24 @@ export function useTesting () {
     const [ currentIndex, setCurrentIndex ] = useState<number>(0);
     const initializedTabIdRef = useRef<number | null>(null);
 
-    const stepCount = currentTab.type === "TURING" ? traces[0]?.steps.length ?? 0 : traces.length > 0
+    const stepCount = currentTab.type === "PDA" ? Math.max(0, (traces[0]?.pda?.path.length ?? 1) - 1) : currentTab.type === "TURING" ? traces[0]?.steps.length ?? 0 : traces.length > 0
         ? Math.max(splitTestInput(testLine).length, ...traces.map(countRealSteps))
         : splitTestInput(testLine).length;
     const service = modelServiceRegistry.getService(currentTab.type);
 
     const applyHighlights = (consumed: number, activeTraces: Trace[], clearPending = false) => {
+        if (currentTab.type === "PDA") {
+            const path = activeTraces[0]?.pda?.path ?? [];
+            const config = path[Math.min(consumed, path.length - 1)];
+            updateTab({
+                ...currentTab,
+                ...(clearPending && { pendingTestLine: null, pendingTraces: null }),
+                selectedState: config ? [ { id: config.stateId, status: "success" } ] : null,
+                selectedTransition: config?.transitionId != null ? [ { id: config.transitionId, status: "success" } ] : null,
+                selectedNodeId: null,
+            });
+            return;
+        }
         const initialId = currentTab.automaton.states.find((s) => s.isInitial)?.id;
         const { states, transitions } = buildTraceHighlights(
             activeTraces,
@@ -232,15 +244,15 @@ export function useTesting () {
     }, [ currentTab?.id ]);
 
     const handlePlay = async () => {
-        if ((!testLine && currentTab.type !== "MOORE" && currentTab.type !== "TURING") || !service) return;
+        if ((!testLine && currentTab.type !== "MOORE" && currentTab.type !== "TURING" && currentTab.type !== "PDA") || !service) return;
 
         try {
-            const response = await service.runStr(currentTab.automaton.id, currentTab.type === "TURING" ? testLine : compactTestInput(testLine));
+            const response = await service.runStr(currentTab.automaton.id, [ "TURING", "PDA" ].includes(currentTab.type) ? testLine : compactTestInput(testLine), { maxConfigs: currentTab.pdaMaxConfigs });
             const nextTraces = Array.isArray(response) ? response : [];
             setTraces(nextTraces);
             applyHighlights(0, nextTraces);
         } catch (error) {
-            showSnackbar("error", error instanceof Error ? error.message : String(error));
+            showSnackbar("error", typeof error === "object" && error !== null && "message" in error ? String(error.message) : String(error));
             setIsPlay(false);
             setTraces([]);
             applyHighlights(0, []);

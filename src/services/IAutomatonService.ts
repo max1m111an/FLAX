@@ -23,7 +23,7 @@ export interface IAutomatonService<
     ): Promise<TTransition[]>;
     removeTransition(automatonId: number, transitionsId: number[]): Promise<void>;
 
-    runStr(automatonId: number, input: string): Promise<Trace[]>;
-    runMultipleStr(automatonId: number, inputs: string[]): Promise<TMultiRunResponse>;
+    runStr(automatonId: number, input: string, options?: { maxConfigs?: number }): Promise<Trace[]>;
+    runMultipleStr(automatonId: number, inputs: string[], options?: { maxConfigs?: number }): Promise<TMultiRunResponse>;
     generateTestInputs(automatonId: number): Promise<string[]>;
 }
