@@ -33,7 +33,7 @@ export const TabsProvider = ({ children }: { children: ReactNode }) => {
     const navigate = useNavigate();
     const location = useLocation();
     const { showSnackbar } = useSnackbar();
-    const { addFile } = useRecentFiles();
+    const { addFile, removeFile } = useRecentFiles();
 
     const addTab = async (model: Model): Promise<AppTab | void> => {
         try {
@@ -76,7 +76,16 @@ export const TabsProvider = ({ children }: { children: ReactNode }) => {
             navigate(`/models/${newTab.id}`);
             addFile(path, model.type);
         } catch (error) {
-            showSnackbar("error", `Ошибка открытия файла: ${error instanceof Error ? error.message : String(error)}`);
+            const message = error instanceof Error ? error.message : String(error);
+            const isMissingFile = /не удалось прочитать файл|no such file|not found|os error 2|os error 3|системе не удается найти|не удаётся найти|cannot find the file/i.test(message);
+
+            if (isMissingFile) {
+                removeFile(path);
+                showSnackbar("error", "Файл был перемещен или удален");
+                return;
+            }
+
+            showSnackbar("error", `Ошибка открытия файла: ${message}`);
         }
     };
 
