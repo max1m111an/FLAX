@@ -113,7 +113,8 @@ pub(crate) fn remove_state(entry: &mut AutomatonData, state_id: i32) -> Result<(
     Ok(())
 }
 
-/// Добавляет по одному переходу на каждую целую метку; проверяет весь пакет до мутации.
+/// Добавляет по одному переходу на каждую недублирующую целую метку;
+/// пустая метка и неизвестное состояние отклоняют весь пакет до мутации.
 pub(crate) fn add_transitions(
     entry: &mut AutomatonData,
     from: i32,
@@ -139,13 +140,9 @@ pub(crate) fn add_transitions(
                 .transitions
                 .iter()
                 .any(|t| t.from == from && t.to == to && t.symbol == symbol);
-        if duplicate {
-            return Err(format!(
-                "Переход {} -> {} по '{}' уже существует",
-                from, to, symbol
-            ));
+        if !duplicate {
+            planned.push(symbol);
         }
-        planned.push(symbol);
     }
 
     let mut added: Vec<TransitionData> = Vec::with_capacity(planned.len());
@@ -159,6 +156,7 @@ pub(crate) fn add_transitions(
 }
 
 /// Частично обновляет переход по `transition_id`; меняются только переданные поля.
+/// Точный дубликат `(from, to, symbol)` с другим переходом пропускается без мутации.
 pub(crate) fn update_transition(
     entry: &mut AutomatonData,
     transition_id: i32,
@@ -185,6 +183,16 @@ pub(crate) fn update_transition(
     }
     if let Some(s) = new_symbol {
         updated.symbol = s;
+    }
+
+    let duplicate = entry.transitions.iter().any(|t| {
+        t.id != transition_id
+            && t.from == updated.from
+            && t.to == updated.to
+            && t.symbol == updated.symbol
+    });
+    if duplicate {
+        return Ok(entry.transitions[idx].clone());
     }
 
     entry.transitions[idx] = updated.clone();
@@ -258,11 +266,11 @@ pub fn fa_remove_state(
     apply_to_entry(&state, automaton_id, |entry| remove_state(entry, state_id))
 }
 
-/// Добавляет переходы. Для каждого символа создаётся отдельный переход с теми же
-/// `from`/`to`. Идентификаторы генерирует сервер.
+/// Добавляет переходы. Для каждой недублирующей метки создаётся отдельный
+/// переход с теми же `from`/`to`. Идентификаторы генерирует сервер.
 ///
-/// Отклоняются только точные дубликаты `(from, to, symbol)`; eps-переходы `$`
-/// разрешены.
+/// Точные дубликаты `(from, to, symbol)` в пакете и в автомате пропускаются;
+/// eps-переходы `$` разрешены. Пустая метка и неизвестное состояние дают `400`.
 #[tauri::command]
 pub fn fa_add_transition(
     state: State<'_, AutomatonStore>,
@@ -277,7 +285,7 @@ pub fn fa_add_transition(
 }
 
 /// Частично обновляет переход, найденный по `transition_id`; меняются только
-/// переданные поля.
+/// переданные поля. Точный дубликат другого перехода пропускается без мутации.
 #[tauri::command]
 pub fn fa_update_transition(
     state: State<'_, AutomatonStore>,

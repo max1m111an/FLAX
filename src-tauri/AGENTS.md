@@ -296,8 +296,8 @@ snake_case-аргументы Rust в **camelCase на стороне JS** (`aut
 | `fa_add_state` | `automaton_id`, `label?`, `x?`, `y?`, `is_initial?`, `is_final?` | `StateResult` | Добавляет состояние (метка по умолчанию `q<id>`) |
 | `fa_update_state` | `automaton_id`, `state_id`, `label?`, `x?`, `y?`, `is_initial?`, `is_final?` | `StateResult` | Частичное обновление |
 | `fa_remove_state` | `automaton_id`, `state_id` | `StatusResult` | Удаляет состояние и все связанные переходы |
-| `fa_add_transition` | `automaton_id`, `from`, `to`, `symbols: Vec<String>` | Список созданных переходов | По переходу на целую метку. Пустая метка, неизвестное состояние и точный дубликат `(from, to, symbol)` отклоняют пакет. `$` допустим |
-| `fa_update_transition` | `automaton_id`, `transition_id`, `new_from?`, `new_to?`, `new_symbol: Option<String>` | Список с обновлённым переходом | Частичное обновление, пустая метка отклоняется |
+| `fa_add_transition` | `automaton_id`, `from`, `to`, `symbols: Vec<String>` | Список созданных переходов | По переходу на целую метку. Точные дубликаты `(from, to, symbol)` в пакете и в автомате пропускаются, остальные метки создаются. Пустая метка и неизвестное состояние отклоняют пакет. `$` допустим |
+| `fa_update_transition` | `automaton_id`, `transition_id`, `new_from?`, `new_to?`, `new_symbol: Option<String>` | Список с обновлённым переходом | Частичное обновление; пустая метка отклоняется, точный дубликат другого перехода пропускается без мутации (возвращается неизменённый переход) |
 | `fa_remove_transition` | `automaton_id`, `transitions_id: Vec<i32>` | `StatusResult` | Удаление переходов по списку id; неизвестный id — `400` |
 | `fa_run_str` | `automaton_id`, `input: String` | Список трасс | Шаг читает целую метку. Трассы с `isFinal` идут первыми |
 | `fa_multi_run_str` | `automaton_id`, `inputs: Vec<String>` | Список `LineTest` | Для каждой строки вернуть принятие и количество прочитанных символов Unicode |

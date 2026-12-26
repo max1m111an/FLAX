@@ -2110,21 +2110,87 @@ fn add_transitions_rejects_unknown_states() {
 }
 
 #[test]
-fn add_transitions_rejects_duplicate_before_mutation() {
+fn add_transitions_skips_existing_duplicates_in_batch() {
     let mut entry = crud_entry();
     add_transitions(&mut entry, 0, 1, &["a".to_string()]).unwrap();
 
-    let err = add_transitions(
+    let added = add_transitions(
         &mut entry,
         0,
         1,
         &["b".to_string(), "a".to_string(), "c".to_string()],
     )
-    .unwrap_err();
+    .unwrap();
 
-    assert!(err.contains("уже существует"));
-    assert_eq!(entry.transitions.len(), 1);
-    assert_eq!(entry.transitions[0].symbol, "a".to_string());
+    assert_eq!(
+        added.iter().map(|t| t.symbol.clone()).collect::<Vec<_>>(),
+        vec!["b".to_string(), "c".to_string()]
+    );
+    assert_eq!(
+        entry
+            .transitions
+            .iter()
+            .map(|t| t.symbol.clone())
+            .collect::<Vec<_>>(),
+        vec!["a".to_string(), "b".to_string(), "c".to_string()]
+    );
+}
+
+#[test]
+fn add_transitions_skips_duplicates_within_batch() {
+    let mut entry = crud_entry();
+
+    let added = add_transitions(
+        &mut entry,
+        0,
+        1,
+        &[
+            "a".to_string(),
+            "a".to_string(),
+            "b".to_string(),
+            "a".to_string(),
+        ],
+    )
+    .unwrap();
+
+    assert_eq!(
+        added.iter().map(|t| t.symbol.clone()).collect::<Vec<_>>(),
+        vec!["a".to_string(), "b".to_string()]
+    );
+    assert_eq!(entry.transitions.len(), 2);
+
+    let skipped = add_transitions(&mut entry, 0, 1, &["a".to_string(), "b".to_string()]).unwrap();
+    assert!(skipped.is_empty());
+    assert_eq!(entry.transitions.len(), 2);
+}
+
+#[test]
+fn update_transition_skips_duplicate_without_mutation() {
+    let mut entry = crud_entry();
+    let first = add_transitions(&mut entry, 0, 1, &["a".to_string()])
+        .unwrap()
+        .remove(0);
+    let second = add_transitions(&mut entry, 1, 1, &["b".to_string()])
+        .unwrap()
+        .remove(0);
+
+    let unchanged = update_transition(
+        &mut entry,
+        second.id,
+        Some(first.from),
+        Some(first.to),
+        Some(first.symbol.clone()),
+    )
+    .unwrap();
+
+    assert_eq!(unchanged.id, second.id);
+    assert_eq!(unchanged.from, 1);
+    assert_eq!(unchanged.to, 1);
+    assert_eq!(unchanged.symbol, "b");
+    assert_eq!(entry.transitions.len(), 2);
+    assert_eq!(entry.transitions[0].id, first.id);
+    assert_eq!(entry.transitions[1].id, second.id);
+    assert_eq!(entry.transitions[1].symbol, "b");
 }
 
 #[test]
@@ -2369,13 +2435,19 @@ fn add_transitions_does_not_split_labels() {
         vec!["123".to_string(), "45".to_string()]
     );
 
-    // Точный дубликат и пустая метка не добавляются.
-    assert!(add_transitions(&mut entry, 0, 1, &["123".to_string()]).is_err());
+    // Точный дубликат пропускается, пустая метка отменяет пакет.
+    assert!(
+        add_transitions(&mut entry, 0, 1, &["123".to_string()])
+            .unwrap()
+            .is_empty()
+    );
     assert!(add_transitions(&mut entry, 0, 1, &["67".to_string(), String::new()]).is_err());
-    assert!(add_transitions(&mut entry, 0, 1, &["67".to_string(), "67".to_string()]).is_err());
+    let unique = add_transitions(&mut entry, 0, 1, &["67".to_string(), "67".to_string()]).unwrap();
+    assert_eq!(unique.len(), 1);
+    assert_eq!(unique[0].symbol, "67");
     assert!(update_transition(&mut entry, added[0].id, None, None, Some(String::new())).is_err());
     assert_eq!(entry.transitions[0].symbol, "123");
-    assert_eq!(entry.transitions.len(), 2);
+    assert_eq!(entry.transitions.len(), 3);
 }
 
 #[test]
