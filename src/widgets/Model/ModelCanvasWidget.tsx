@@ -46,6 +46,7 @@ export default function ModelCanvasWidget<K extends AutomatonType>({ automaton }
     const { addTransition, removeTransition, applyTransitionsEdit } = useTransitionAction();
 
     const canvasRef = useRef<HTMLDivElement | null>(null);
+    const edgeInputCommitted = useRef(false);
     const getCanvasRect = useCallback((): DOMRect => canvasRef.current!.getBoundingClientRect(), []);
 
     const handleModalClose = useCallback(() => {
@@ -114,12 +115,24 @@ export default function ModelCanvasWidget<K extends AutomatonType>({ automaton }
             setOpenModal(true);
             return;
         }
+        edgeInputCommitted.current = false;
         setDraftEdge({ from: startState, to: endState });
     };
 
-    const handleAddTransition = async (startState: number, endState: number, symbolStr: string) => {
+    /**
+     * Добавляет переход из черновика ребра не более одного раза.
+     * @param startState Идентификатор начального состояния.
+     * @param endState Идентификатор конечного состояния.
+     * @param symbolStr Введённые метки перехода.
+     * @param force Добавлять переход даже при пустом вводе (по Enter).
+     */
+    const commitDraftEdge = (startState: number, endState: number, symbolStr: string, force: boolean) => {
+        if (edgeInputCommitted.current) return;
+        edgeInputCommitted.current = true;
         setDraftEdge(null);
-        addTransition(startState, endState, symbolStr);
+        if (force || symbolStr.trim()) {
+            addTransition(startState, endState, symbolStr);
+        }
     };
 
     const handleTransitionEditRequest = useCallback((transitionId: number) => {
@@ -146,6 +159,16 @@ export default function ModelCanvasWidget<K extends AutomatonType>({ automaton }
 
         if (!clickedState) return;
         const isFinal = "isFinal" in clickedState ? clickedState.isFinal === true : false;
+        let renameCommitted = false;
+        /**
+         * Отправляет переименование состояния не более одного раза.
+         * @param value Новое имя состояния.
+         */
+        const commitRename = (value: string) => {
+            if (renameCommitted || value === clickedState.label) return;
+            renameCommitted = true;
+            handleNameChange(value, clickedState.id);
+        };
         setMenuState({
             visible: true,
             x: e.pageX,
@@ -160,12 +183,11 @@ export default function ModelCanvasWidget<K extends AutomatonType>({ automaton }
                             defaultValue={ clickedState.label }
                             onKeyDown={ (e) => {
                                 if (e.key === "Enter") {
-                                    handleNameChange(e.currentTarget.value, clickedState.id);
+                                    commitRename(e.currentTarget.value);
+                                    setMenuState((prev) => ({ ...prev, visible: false }));
                                 }
                             } }
-                            onBlur={ (e) => {
-                                handleNameChange(e.currentTarget.value, clickedState.id);
-                            } }
+                            onBlur={ (e) => commitRename(e.currentTarget.value) }
                         />
                     </ContextMenuItem>
                     <ContextMenuItem onClick={ () => handleInitialChange(!clickedState.isInitial, clickedState.id) }>
@@ -404,18 +426,14 @@ export default function ModelCanvasWidget<K extends AutomatonType>({ automaton }
                         } }
                         onKeyDown={ (e) => {
                             if (e.key === "Enter") {
-                                handleAddTransition(draftEdge.from, draftEdge.to, (e.target as HTMLInputElement).value);
+                                commitDraftEdge(draftEdge.from, draftEdge.to, e.currentTarget.value, true);
                             } else if (e.key === "Escape") {
+                                edgeInputCommitted.current = true;
                                 setDraftEdge(null);
                             }
                         } }
                         onBlur={ (e) => {
-                            const val = (e.target as HTMLInputElement).value;
-                            if (val.trim()) {
-                                handleAddTransition(draftEdge.from, draftEdge.to, val);
-                            } else {
-                                setDraftEdge(null);
-                            }
+                            commitDraftEdge(draftEdge.from, draftEdge.to, e.currentTarget.value, false);
                         } }
                     />
                 );
