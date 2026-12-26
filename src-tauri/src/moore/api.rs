@@ -2,8 +2,8 @@
 use std::collections::HashSet;
 
 use crate::core::api::check_automaton_response;
+use crate::core::types::reject_eps;
 use crate::core::types::{MooreLineTest, MooreRunResult, MooreRunStep, StateData};
-use crate::core::types::{check_unique_input, reject_eps};
 pub(crate) use crate::fa::api::remove_state as remove_moore_state;
 use crate::fa::api::{add_state, update_state};
 use crate::moore::types::MMr;
@@ -39,13 +39,14 @@ pub(super) fn parse_input_label(input: &str) -> Result<String, String> {
 ///
 /// У машины Мура выход принадлежит состоянию, поэтому у перехода нет output.
 /// Машина Мура детерминирована: для пары `(from, input)` допускается не более
-/// одного перехода. Валидация выполняется до любых изменений.
+/// одного перехода. Валидация выполняется до любых изменений. Занятая пара
+/// `(from, input)` (дубликат или конфликт) пропускается без ошибки.
 pub(crate) fn add_moore_transition(
     entry: &mut AutomatonData,
     from: i32,
     to: i32,
     input: &str,
-) -> Result<TransitionData, String> {
+) -> Result<Vec<TransitionData>, String> {
     if !entry.states.iter().any(|s| s.id == from) {
         return Err(format!("Состояние {} не существует", from));
     }
@@ -55,19 +56,26 @@ pub(crate) fn add_moore_transition(
 
     let symbol = parse_input_label(input)?;
 
-    check_unique_input(&entry.transitions, from, &symbol, None)?;
+    let occupied = entry
+        .transitions
+        .iter()
+        .any(|t| t.from == from && t.symbol == symbol);
+    if occupied {
+        return Ok(Vec::new());
+    }
 
     let used: HashSet<i32> = entry.transitions.iter().map(|t| t.id).collect();
     let id = generate_id(&used);
     let created = TransitionData::new(id, from, to, symbol, None);
     entry.transitions.push(created.clone());
-    Ok(created)
+    Ok(vec![created])
 }
 
 /// Обновляет символ `input` существующего перехода машины Мура.
 ///
 /// `None` оставляет поле без изменений; `from`/`to`/`id` никогда не меняются.
 /// Проверяет детерминизм (уникальность `(from, input)`) и запрет `$`.
+/// Конфликт с другим переходом пропускается без мутации.
 pub(crate) fn update_moore_transition(
     entry: &mut AutomatonData,
     transition_id: i32,
@@ -86,12 +94,13 @@ pub(crate) fn update_moore_transition(
     }
     updated.output = None;
 
-    check_unique_input(
-        &entry.transitions,
-        updated.from,
-        &updated.symbol,
-        Some(transition_id),
-    )?;
+    let conflict = entry
+        .transitions
+        .iter()
+        .any(|t| t.id != transition_id && t.from == updated.from && t.symbol == updated.symbol);
+    if conflict {
+        return Ok(entry.transitions[idx].clone());
+    }
 
     entry.transitions[idx] = updated.clone();
     Ok(updated)
@@ -103,7 +112,8 @@ pub fn moore_create_new(state: State<'_, AutomatonStore>, name: Option<String>) 
     create_new_moore(&state, name)
 }
 
-/// Добавляет один переход машины Мура `from --input--> to`.
+/// Добавляет один переход машины Мура `from --input--> to`; занятая пара
+/// `(from, input)` пропускается без ошибки.
 #[tauri::command]
 pub fn moore_add_transition(
     state: State<'_, AutomatonStore>,
@@ -112,13 +122,13 @@ pub fn moore_add_transition(
     to: i32,
     input: String,
 ) -> Result<Vec<TransitionData>, Response> {
-    let created = apply_to_entry(&state, automaton_id, |entry| {
+    apply_to_entry(&state, automaton_id, |entry| {
         add_moore_transition(entry, from, to, &input)
-    })?;
-    Ok(vec![created])
+    })
 }
 
 /// Частично обновляет переход машины Мура, сохраняя детерминизм и запрет `$`.
+/// Конфликтующий переход пропускается без мутации.
 #[tauri::command]
 pub fn moore_update_transition(
     state: State<'_, AutomatonStore>,

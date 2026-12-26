@@ -38,6 +38,18 @@ fn moore_entry() -> AutomatonData {
     }
 }
 
+/// Добавляет один переход машины Мура и возвращает созданный переход.
+fn add_one(
+    entry: &mut AutomatonData,
+    from: i32,
+    to: i32,
+    input: &str,
+) -> crate::core::types::TransitionData {
+    add_moore_transition(entry, from, to, input)
+        .expect("переход создан")
+        .remove(0)
+}
+
 #[test]
 fn builder_creates_valid_mmr() {
     let mmr = MMr::builder()
@@ -125,7 +137,7 @@ fn create_new_assigns_fresh_ids() {
 fn add_transition_stores_input_without_output() {
     let mut entry = moore_entry();
 
-    let created = add_moore_transition(&mut entry, 0, 1, "a").expect("переход должен создаться");
+    let created = add_one(&mut entry, 0, 1, "a");
 
     assert_eq!(created.from, 0);
     assert_eq!(created.to, 1);
@@ -138,8 +150,8 @@ fn add_transition_stores_input_without_output() {
 fn add_transition_assigns_fresh_ids() {
     let mut entry = moore_entry();
 
-    let first = add_moore_transition(&mut entry, 0, 1, "a").expect("первый переход");
-    let second = add_moore_transition(&mut entry, 1, 0, "b").expect("второй переход");
+    let first = add_one(&mut entry, 0, 1, "a");
+    let second = add_one(&mut entry, 1, 0, "b");
 
     assert_ne!(first.id, second.id);
     assert_eq!(entry.transitions.len(), 2);
@@ -155,13 +167,17 @@ fn add_transition_fails_on_unknown_states() {
 }
 
 #[test]
-fn add_transition_fails_on_conflicting_input_from_same_state() {
+fn add_transition_skips_occupied_input_from_same_state() {
     let mut entry = moore_entry();
-    add_moore_transition(&mut entry, 0, 1, "a").expect("первый переход");
+    let first = add_one(&mut entry, 0, 1, "a");
 
-    let err = add_moore_transition(&mut entry, 0, 0, "a").expect_err("конфликт должен падать");
-    assert!(err.contains("уже существует"));
+    let exact = add_moore_transition(&mut entry, 0, 1, "a").unwrap();
+    assert!(exact.is_empty());
+    let conflict = add_moore_transition(&mut entry, 0, 0, "a").unwrap();
+    assert!(conflict.is_empty());
     assert_eq!(entry.transitions.len(), 1);
+    assert_eq!(entry.transitions[0].id, first.id);
+    assert_eq!(entry.transitions[0].to, 1);
 }
 
 #[test]
@@ -175,7 +191,7 @@ fn add_transition_fails_on_epsilon_input() {
 #[test]
 fn update_transition_changes_symbol() {
     let mut entry = moore_entry();
-    let created = add_moore_transition(&mut entry, 0, 1, "a").expect("переход");
+    let created = add_one(&mut entry, 0, 1, "a");
 
     let updated =
         update_moore_transition(&mut entry, created.id, Some("b".to_string())).expect("обновление");
@@ -188,20 +204,24 @@ fn update_transition_changes_symbol() {
 }
 
 #[test]
-fn update_transition_rejects_conflict() {
+fn update_transition_skips_conflict() {
     let mut entry = moore_entry();
-    add_moore_transition(&mut entry, 0, 1, "a").expect("первый переход");
-    let second = add_moore_transition(&mut entry, 0, 0, "b").expect("второй переход");
+    add_one(&mut entry, 0, 1, "a");
+    let second = add_one(&mut entry, 0, 0, "b");
 
-    let err = update_moore_transition(&mut entry, second.id, Some("a".to_string()))
-        .expect_err("конфликт должен падать");
-    assert!(err.contains("уже существует"));
+    let unchanged = update_moore_transition(&mut entry, second.id, Some("a".to_string()))
+        .expect("конфликтующий переход пропускается");
+
+    assert_eq!(unchanged.id, second.id);
+    assert_eq!(unchanged.symbol, "b");
+    assert_eq!(entry.transitions[1].symbol, "b");
+    assert_eq!(entry.transitions[1].to, 0);
 }
 
 #[test]
 fn update_transition_rejects_epsilon() {
     let mut entry = moore_entry();
-    let created = add_moore_transition(&mut entry, 0, 1, "a").expect("переход");
+    let created = add_one(&mut entry, 0, 1, "a");
 
     assert!(update_moore_transition(&mut entry, created.id, Some("$".to_string())).is_err());
     assert_eq!(entry.transitions[0].symbol, "a");
@@ -210,8 +230,8 @@ fn update_transition_rejects_epsilon() {
 #[test]
 fn remove_transition_removes_only_requested_ids() {
     let mut entry = moore_entry();
-    let first = add_moore_transition(&mut entry, 0, 1, "a").expect("первый переход");
-    let second = add_moore_transition(&mut entry, 1, 0, "b").expect("второй переход");
+    let first = add_one(&mut entry, 0, 1, "a");
+    let second = add_one(&mut entry, 1, 0, "b");
 
     remove_transitions(&mut entry, &[first.id]).expect("удаление");
 
@@ -233,10 +253,10 @@ fn remove_automaton_removes_created_moore() {
 fn add_transition_keeps_whole_label_and_unicode() {
     let mut entry = moore_entry();
 
-    let created = add_moore_transition(&mut entry, 0, 1, "123").expect("метка целиком");
+    let created = add_one(&mut entry, 0, 1, "123");
     assert_eq!(created.symbol, "123");
 
-    let unicode = add_moore_transition(&mut entry, 1, 0, "λ→").expect("unicode-метка");
+    let unicode = add_one(&mut entry, 1, 0, "λ→");
     assert_eq!(unicode.symbol, "λ→");
 
     let alphabet = entry.get_alphabet();
@@ -251,10 +271,14 @@ fn add_transition_rejects_empty_and_duplicate_whole_label() {
     assert!(add_moore_transition(&mut entry, 0, 1, "").is_err());
     assert!(entry.transitions.is_empty());
 
-    add_moore_transition(&mut entry, 0, 1, "12").expect("первая метка");
-    add_moore_transition(&mut entry, 1, 0, "12").expect("та же метка из другого состояния");
-    assert!(add_moore_transition(&mut entry, 0, 0, "12").is_err());
-    add_moore_transition(&mut entry, 0, 0, "123").expect("перекрывающаяся, но другая метка");
+    add_one(&mut entry, 0, 1, "12");
+    add_one(&mut entry, 1, 0, "12");
+    assert!(
+        add_moore_transition(&mut entry, 0, 0, "12")
+            .unwrap()
+            .is_empty()
+    );
+    add_one(&mut entry, 0, 0, "123");
 
     let created = entry.transitions[0].clone();
     assert!(update_moore_transition(&mut entry, created.id, Some(String::new())).is_err());
@@ -287,7 +311,7 @@ fn runs_include_initial_output_and_longest_matching_label() {
         (0, 1, "123"),
         (1, 0, "猫🙂"),
     ] {
-        add_moore_transition(&mut entry, from, to, label).unwrap();
+        add_one(&mut entry, from, to, label);
     }
     assert_eq!(run_moore(&entry, "ab").unwrap().output, "010");
     let empty = run_moore(&entry, "").unwrap();
@@ -307,7 +331,7 @@ fn runs_include_initial_output_and_longest_matching_label() {
 fn rejects_invalid_models_before_running() {
     use super::api::run_moore;
     let mut entry = moore_entry();
-    add_moore_transition(&mut entry, 0, 1, "a").unwrap();
+    add_one(&mut entry, 0, 1, "a");
     entry.transitions.push(entry.transitions[0].clone());
     assert_eq!(run_moore(&entry, "").unwrap_err().status, 400);
     entry.transitions.pop();
@@ -362,8 +386,8 @@ fn state_edits_validate_before_mutation_and_remove_incident_transitions() {
     .unwrap();
     assert!(s.isInitial && !e.states[0].isInitial);
     assert_eq!(s.output.as_deref(), Some("xy"));
-    add_moore_transition(&mut e, 0, s.id, "a").unwrap();
-    add_moore_transition(&mut e, s.id, 0, "b").unwrap();
+    add_one(&mut e, 0, s.id, "a");
+    add_one(&mut e, s.id, 0, "b");
     remove_moore_state(&mut e, s.id).unwrap();
     assert!(e.transitions.is_empty());
     let store = AutomatonStore::new();

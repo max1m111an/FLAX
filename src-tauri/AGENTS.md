@@ -190,7 +190,7 @@ src-tauri/
   `states`, `input_alphabet`, `output_alphabet`, `state_outputs`, `initial_state`,
   `output_of`, `step(from, input: &str) -> Option<i32>` (поиск по целой метке).
 - `data_to_mmr` проверяет выходы состояний и детерминизм. `run_moore` и `multi_run_moore` начинают с выхода начального состояния. Шаг выбирает длиннейшую совпавшую входную метку.
-- Команды редактирования проверяют выход до изменения состояния. Общий генератор учитывает выходы достижимых состояний. Модуль `moore::jff` читает и записывает их в XML.
+- Команды редактирования проверяют выход до изменения состояния. Добавление перехода с занятой парой `(from, input)` (дубликат или конфликт) пропускается, конфликтующее обновление пропускается без мутации; пустая метка, `$` и неизвестные состояния/id по-прежнему дают `400`. Общий генератор учитывает выходы достижимых состояний. Модуль `moore::jff` читает и записывает их в XML.
 
 ### 5.5. `api` — маршрутизация IPC-команд
 - **`api::route`** — чистая функция выбора домена по имени команды: `fa_*` → `Fa`,
@@ -331,8 +331,8 @@ snake_case-аргументы Rust в **camelCase на стороне JS** (`aut
 | `moore_run_str` | `automaton_id, input` | `MooreRunResult` | Один прогон |
 | `moore_multi_run` | `automaton_id, inputs` | `Vec<MooreLineTest>` | Пакетный прогон |
 | `moore_generate_inputs` | `automaton_id` | `Vec<String>` | Входы для проверки |
-| `moore_add_transition` | `automaton_id`, `from`, `to`, `input: String` | Список с созданным переходом | Вход — целая метка. Пустая метка, `$`, неизвестное состояние и дубликат `(from, input)` отклоняются; `output` у перехода `None` |
-| `moore_update_transition` | `automaton_id`, `transition_id`, `input: Option<String>` | Список с обновлённым переходом | Меняется только переданная метка; правила валидации сохраняются |
+| `moore_add_transition` | `automaton_id`, `from`, `to`, `input: String` | Список с созданным переходом (пустой при пропуске) | Вход — целая метка. Занятая пара `(from, input)` пропускается; пустая метка, `$` и неизвестное состояние дают `400`; `output` у перехода `None` |
+| `moore_update_transition` | `automaton_id`, `transition_id`, `input: Option<String>` | Список с обновлённым переходом | Меняется только переданная метка; пустая метка и `$` дают `400`, конфликт по `(from, input)` с другим переходом пропускается (возвращается неизменённый переход) |
 | `moore_remove_transition` | `automaton_id`, `transitions_id: Vec<i32>` | `()` | Удаление переходов по списку id |
 | `moore_remove_automaton` | `automaton_id` | `()` | Удаление автомата из store |
 
