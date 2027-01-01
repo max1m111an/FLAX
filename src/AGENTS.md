@@ -195,7 +195,8 @@ src/
 - **`mealyService`**. `addTransition` разбивает `symbolStr` по пробелам на токены и
   группирует их парами `вход выход` (например, `123 4 abc d` → пары `123→4`, `abc→d`).
   Вход и выход — цепочки произвольной длины; для каждой пары отдельный вызов команды.
-  `updateTransition` меняет вход и/или выход через `mealy_update_transition`. `runStr`
+  Ответы группируются по `(from, вход)`: при нескольких парах с одним входом
+  остаётся последний, как и на бэкенде. `updateTransition` меняет вход и/или выход через `mealy_update_transition`. `runStr`
   преобразует `MealyRunResult` в массив трасс (одна трасса, `isFinal = true`).
 - **`modelServiceRegistry.getService(type)`** возвращает сервис по `AutomatonType`
   (регистр не важен) и бросает ошибку, если тип не поддерживается. Новый тип
@@ -224,8 +225,10 @@ src/
   `saveStatePosition`, `moveStateLocal`.
 - **`useTransitionAction()`**: `addTransition`, `removeTransition`, `removeTransitionsByIds`,
   `applyTransitionsEdit(from, to, desiredEntries)` — сравнивает текущие и введённые переходы
-  пары, добавляет/удаляет их, для Мили обновляет выход через `updateTransition`; возвращает
-  фактические переходы пары и список ошибок.
+  пары, добавляет/удаляет их, для Мили и Тьюринга обновляет выход/направление через
+  `updateTransition`; при добавлении на Мили и Тьюринге удаляет из локального состояния
+  заменённые бэкендом переходы с той же парой `(from, symbol)` на других рёбрах.
+  Возвращает фактические переходы пары и список ошибок.
 - **`useTesting()`**: пошаговый прогон для `SoloTesting`. Возвращает `testLine`,
   `setTestLine`, `isPlay`, `currentIndex`, `stepCount` (максимум реальных шагов по
   веткам), `branches` (видимые трассы с номерами ветвей), `currentTab`, `handlePlay`, `handleStep`, `handleStepBack`,
@@ -287,7 +290,11 @@ src/
 (`entryKey`, `transitionKey`), `getUpdateChanges` и `serializeEntryForAdd`.
 `EditTransitionsModal<T>` и `useTransitionAction` работают через этот конфиг.
 FA вводится через пробелы или переносы строк (`a bc d` → три метки, eps — `$`),
-Мили — парами токенов через пробел `вход выход` (`123 4 abc d` → две пары).
+Мили — парами токенов через пробел `вход выход` (`123 4 abc d` → две пары),
+Тьюринг — по одному правилу на строку (`1 0 R`), при повторе символа чтения
+остаётся последнее правило (ошибка «Повтор символа чтения» не показывается).
+Повторы ввода в разборе Мили и в `applyTransitionsEdit` также разрешаются
+по принципу «последний побеждает».
 
 
 ### 7.3. Тестирование (`types/Testing.ts`)

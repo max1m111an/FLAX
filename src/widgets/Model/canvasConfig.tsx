@@ -59,9 +59,13 @@ export const TABLE_CONFIGS: AutomatonConfigs = {
         toEditorEntries: (transitions) => transitions.map(({ symbol, output, direction }) => ({ symbol, output, direction })),
         serializeTransitionsForEditor: (transitions) => transitions.map(formatRule).join("\n"),
         parseTransitionsForEditor: (text) => {
-            const rules = text.split("\n").filter((line) => line.trim()).map(parseRule);
-            if (new Set(rules.map((rule) => rule.symbol)).size !== rules.length) throw new Error("Повтор символа чтения");
-            return rules;
+            const rulesByRead = new Map<string, TransitionEditorEntry>();
+            text.split("\n")
+                .filter((line) => line.trim())
+                .map(parseRule)
+                .forEach((rule) => rulesByRead.set(rule.symbol, rule));
+
+            return Array.from(rulesByRead.values());
         },
         getComparableValue: (entries) => entries.map(formatRule).sort().join("\n"),
         entryKey: (entry) => entry.symbol,

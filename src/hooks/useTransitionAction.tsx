@@ -7,6 +7,7 @@ import {
     TransitionEditorEntry,
     TransitionModel,
 } from "@/types/Automaton.ts";
+import { AutomatonType } from "@/types/Payloads.ts";
 import { TABLE_CONFIGS, TableConfig } from "@/widgets/Model/canvasConfig.tsx";
 
 /**
@@ -23,6 +24,36 @@ const getErrorMessage = (error: unknown): string => {
     return "неизвестная ошибка";
 };
 
+/**
+ * Приводит локальный список переходов в соответствие с ответом бэкенда.
+ * Для Мили и Тьюринга новый переход с уже занятой парой `(from, symbol)`
+ * заменяет существующий, поэтому его локальная копия удаляется; для остальных
+ * типов новые переходы просто добавляются.
+ * @param type Тип автомата.
+ * @param existing Текущие переходы вкладки.
+ * @param created Переходы, фактически созданные бэкендом.
+ * @returns Обновлённый список переходов вкладки.
+ */
+const mergeCreatedTransitions = (
+    type: AutomatonType,
+    existing: TransitionModel[],
+    created: TransitionModel[],
+): TransitionModel[] => {
+    if (type !== "MEALY" && type !== "TURING") {
+        return [ ...existing, ...created ];
+    }
+
+    const createdByKey = new Map<string, TransitionModel>();
+    created.forEach((transition) => {
+        createdByKey.set(`${transition.from}:${transition.symbol}`, transition);
+    });
+
+    return [
+        ...existing.filter((transition) => !createdByKey.has(`${transition.from}:${transition.symbol}`)),
+        ...createdByKey.values(),
+    ];
+};
+
 export const useTransitionAction = () => {
     const currentTab = useCurrentTab();
     const { updateTab } = useTabs();
@@ -37,8 +68,12 @@ export const useTransitionAction = () => {
                 ...currentTab,
                 automaton: {
                     ...currentTab.automaton,
-                    transitions: [ ...currentTab.automaton.transitions, ...response ],
-                },
+                    transitions: mergeCreatedTransitions(
+                        currentTab.type,
+                        currentTab.automaton.transitions as TransitionModel[],
+                        response as TransitionModel[],
+                    ),
+                } as AutomatonModel,
             };
             updateTab(newTabData);
         } catch (error) {
@@ -80,9 +115,11 @@ export const useTransitionAction = () => {
 
     /**
      * Применяет отредактированный список переходов для пары состояний.
-     * FA сравнивается по символу, Мили — по входу; при изменении выхода
-     * используется команда обновления. Успешно применённые изменения
-     * сохраняются, ошибки возвращаются для показа в snackbar.
+     * FA сравнивается по символу, Мили и Тьюринг — по входу; при изменении
+     * выхода или направления используется команда обновления. Заменённые
+     * бэкендом переходы на других рёбрах удаляются из локального состояния.
+     * Успешно применённые изменения сохраняются, ошибки возвращаются
+     * для показа в snackbar.
      * @param from Идентификатор начального состояния.
      * @param to Идентификатор конечного состояния.
      * @param desiredEntries Разобранные переходы из редактора.
@@ -113,10 +150,7 @@ export const useTransitionAction = () => {
 
         const desiredByKey = new Map<string, TransitionEditorEntry>();
         desiredEntries.forEach((entry) => {
-            const key = config.entryKey(entry);
-            if (!desiredByKey.has(key)) {
-                desiredByKey.set(key, entry);
-            }
+            desiredByKey.set(config.entryKey(entry), entry);
         });
 
         const currentByKey = new Map<string, TransitionModel>();
@@ -149,6 +183,8 @@ export const useTransitionAction = () => {
             }
         }
 
+        const replacedKeys = new Set<string>();
+
         for (const [ key, entry ] of desiredByKey) {
             if (currentByKey.has(key)) continue;
 
@@ -158,10 +194,13 @@ export const useTransitionAction = () => {
                     from,
                     to,
                     config.serializeEntryForAdd(entry),
-                );
-                actualPair.push(...response as TransitionModel[]);
+                ) as TransitionModel[];
+                actualPair = mergeCreatedTransitions(currentTab.type, actualPair, response);
                 response.forEach((transition) => {
-                    currentByKey.set(config.transitionKey(transition as TransitionModel), transition as TransitionModel);
+                    currentByKey.set(config.transitionKey(transition), transition);
+                    if (currentTab.type === "MEALY" || currentTab.type === "TURING") {
+                        replacedKeys.add(`${transition.from}:${transition.symbol}`);
+                    }
                 });
             } catch (error) {
                 errors.push(
@@ -178,7 +217,8 @@ export const useTransitionAction = () => {
         }
 
         const otherTransitions = allTransitions.filter(
-            (t) => !(t.from === from && t.to === to),
+            (t) => !(t.from === from && t.to === to)
+                && !replacedKeys.has(`${t.from}:${t.symbol}`),
         );
         const newTabData: AppTab = {
             ...currentTab,

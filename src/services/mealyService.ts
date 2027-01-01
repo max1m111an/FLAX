@@ -71,7 +71,7 @@ export const mealyService: IAutomatonService<
         if (tokens.length === 0 || tokens.length % 2 !== 0) {
             throw new Error("Укажите вход и выход для каждого перехода машины Мили");
         }
-        const newTransitions: TransitionMealyModel[] = [];
+        const newTransitions = new Map<string, TransitionMealyModel>();
 
         try {
             for (let index = 0; index + 1 < tokens.length; index += 2) {
@@ -84,15 +84,17 @@ export const mealyService: IAutomatonService<
                     to,
                     input,
                     output,
+                }) as TransitionMealyModel[];
+                response.forEach((transition) => {
+                    newTransitions.set(`${from}:${transition.symbol}`, transition);
                 });
-                newTransitions.push(...response);
             }
         } catch (error) {
-            if (newTransitions.length > 0) {
+            if (newTransitions.size > 0) {
                 try {
                     await call("mealy_remove_transition", {
                         automatonId,
-                        transitionsId: newTransitions.map((transition) => transition.id),
+                        transitionsId: Array.from(newTransitions.values()).map((transition) => transition.id),
                     });
                 } catch (rollbackError) {
                     markDirty(automatonId, true);
@@ -103,7 +105,7 @@ export const mealyService: IAutomatonService<
         }
 
         markDirty(automatonId, true);
-        return newTransitions;
+        return Array.from(newTransitions.values());
     },
 
     /**
